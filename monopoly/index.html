@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monopoly 2D Online</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: #141e27;
+            color: #ecf0f1;
+            margin: 0;
+            padding: 12px;
+        }
+        a { color: #f1c40f; text-decoration: none; font-weight: bold; }
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            max-width: 1400px; margin: 0 auto 12px; flex-wrap: wrap; gap: 10px;
+        }
+        .panel {
+            background: #1f2d3d; border: 2px solid #34495e; border-radius: 12px;
+            padding: 16px; max-width: 900px; margin: 20px auto;
+        }
+        input, select, button {
+            padding: 8px 12px; border-radius: 8px; border: none;
+            font-weight: bold; margin: 3px;
+        }
+        button { cursor: pointer; background: #2ecc71; color: #141e27; }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-blue { background: #3498db; color: #fff; }
+        .btn-red { background: #e74c3c; color: #fff; }
+        .btn-gold { background: #f1c40f; color: #141e27; }
+        .btn-dark { background: #34495e; color: #ecf0f1; }
+        .oculto { display: none !important; }
+
+        /* FICHAS */
+        .tokens-grid { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+        .token-btn {
+            font-size: 1.5rem; padding: 8px 14px; background: #2c3e50;
+            border: 2px solid #556b7f; color: #fff;
+        }
+        .token-btn.selected { border-color: #f1c40f; background: #34495e; }
+        .token-btn.taken { opacity: 0.3; cursor: not-allowed; }
+
+        /* LAYOUT DE JUEGO */
+        .game-layout {
+            display: grid; grid-template-columns: minmax(320px, 780px) 1fr;
+            gap: 14px; max-width: 1400px; margin: 0 auto; align-items: start;
+        }
+        @media (max-width: 1050px) {
+            .game-layout { grid-template-columns: 1fr; }
+        }
+
+        /* TABLERO 11x11 */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(11, 1fr);
+            grid-template-rows: repeat(11, 1fr);
+            aspect-ratio: 1 / 1;
+            background: #cde6d0;
+            border: 4px solid #2c3e50;
+            border-radius: 6px;
+            position: relative;
+            color: #1a252f;
+            user-select: none;
+        }
+        .cell {
+            border: 1px solid #2c3e50;
+            font-size: 0.62rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 2px;
+            cursor: pointer;
+            position: relative;
+            background: #f5fbf6;
+            overflow: hidden;
+            text-align: center;
+        }
+        .cell:hover { outline: 2px solid #f1c40f; z-index: 5; }
+        .cell .color-bar { height: 10px; width: 100%; border-bottom: 1px solid #2c3e50; flex-shrink: 0; }
+        .cell .name { font-weight: bold; line-height: 1.05; padding: 1px; }
+        .cell .price { font-size: 0.58rem; color: #2c3e50; }
+        .cell .houses { font-size: 0.58rem; line-height: 1; }
+        .cell .owner-dot {
+            position: absolute; top: 2px; right: 2px; width: 8px; height: 8px;
+            border-radius: 50%; border: 1px solid #000;
+        }
+        .cell .pawns {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 1px;
+            font-size: 0.85rem; line-height: 1;
+        }
+        .board-center {
+            grid-column: 2 / 11; grid-row: 2 / 11;
+            background: #cde6d0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 16px; text-align: center;
+        }
+        .board-logo {
+            background: #e74c3c; color: #fff; padding: 10px 26px;
+            font-size: 2rem; font-weight: 900; letter-spacing: 3px;
+            border: 4px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            transform: rotate(-12deg); margin-bottom: 18px;
+        }
+        .pot-box {
+            background: #1f2d3d; color: #f1c40f; padding: 8px 16px;
+            border-radius: 10px; font-weight: bold; margin-bottom: 10px;
+        }
+        .dice-box {
+            font-size: 2rem; background: #fff; color: #1a252f;
+            padding: 6px 16px; border-radius: 10px; border: 2px solid #2c3e50;
+            margin-bottom: 8px;
+        }
+        .log-box {
+            width: 85%; max-height: 160px; overflow-y: auto;
+            background: rgba(20, 30, 39, 0.9); color: #ecf0f1;
+            border-radius: 8px; padding: 8px; font-size: 0.78rem; text-align: left;
+        }
+
+        /* SIDEBAR */
+        .sidebar { display: flex; flex-direction: column; gap: 12px; }
+        .card-box {
+            background: #1f2d3d; border: 2px solid #34495e; border-radius: 12px; padding: 12px;
+        }
+        .card-box h3 { margin: 0 0 8px; color: #f1c40f; font-size: 1rem; }
+        .player-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 6px 8px; border-radius: 8px; margin-bottom: 4px;
+            background: #2c3e50; font-size: 0.9rem;
+        }
+        .player-row.active { border: 2px solid #f1c40f; }
+
+        /* MODAL */
+        .modal-bg {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+            display: flex; align-items: center; justify-content: center; z-index: 100; padding: 12px;
+        }
+        .modal {
+            background: #1f2d3d; border: 3px solid #f1c40f; border-radius: 14px;
+            padding: 20px; max-width: 440px; width: 100%; max-height: 90vh; overflow-y: auto;
+        }
+        .rent-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.88rem; }
+        .rent-table td { border-bottom: 1px solid #34495e; padding: 4px; }
+        .rent-table td:last-child { text-align: right; font-weight: bold; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="../firebase-config.js"></script>
+</head>
+<body>
+    <div class="top-bar">
+        <a href="../index.html">← Volver al selector</a>
+        <div id="user-badge"></div>
+    </div>
+
+    <!-- LOBBY -->
+    <div id="lobby" class="panel" style="text-align:center;">
+        <h2>🏙️ Monopoly 2D Online</h2>
+        <button onclick="crearSala()">Crear Sala (Ser Admin)</button>
+        <div style="margin-top:12px;">
+            <input id="inp-code" placeholder="Código de sala" maxlength="8">
+            <button class="btn-blue" onclick="unirseSala()">Unirse</button>
+        </div>
+    </div>
+
+    <!-- SALA DE ESPERA -->
+    <div id="waiting" class="panel oculto">
+        <h2>Sala: <span id="w-code" style="color:#f1c40f;"></span></h2>
+        <p>Elige tu ficha:</p>
+        <div id="tokens-grid" class="tokens-grid"></div>
+
+        <div id="admin-options" class="oculto" style="margin-top:16px; padding-top:12px; border-top:1px solid #34495e;">
+            <h3 style="color:#f1c40f;">⚙️ Reglas extra (solo Administrador)</h3>
+            <label style="display:block; margin:6px 0;">
+                <input type="checkbox" id="opt-go400" checked onchange="actualizarOpciones()">
+                Bono de <strong>$400M</strong> al caer exactamente en <strong>Salida</strong>
+            </label>
+            <label style="display:block; margin:6px 0;">
+                <input type="checkbox" id="opt-free-parking" checked onchange="actualizarOpciones()">
+                Pozo en <strong>Parada Libre</strong> (acumula Impuestos, Fortuna y Arca Comunal)
+            </label>
+            <button style="margin-top:10px;" onclick="iniciarPartida()">Iniciar Partida</button>
+        </div>
+
+        <h3 style="margin-top:16px;">Jugadores en sala:</h3>
+        <div id="w-players"></div>
+    </div>
+
+    <!-- JUEGO -->
+    <div id="game" class="game-layout oculto">
+        <div class="board" id="board">
+            <div class="board-center">
+                <div class="board-logo">MONOPOLY</div>
+                <div id="pot-box" class="pot-box">Pozo Parada Libre: $0M</div>
+                <div id="dice-box" class="dice-box">🎲 - -</div>
+                <div id="turn-banner" style="font-weight:bold; margin-bottom:8px;"></div>
+                <div class="log-box" id="log-box"></div>
+            </div>
+        </div>
+
+        <div class="sidebar">
+            <div class="card-box">
+                <h3>👥 Jugadores (Sala: <span id="g-code"></span>)</h3>
+                <div id="players-list"></div>
+            </div>
+
+            <div class="card-box">
+                <h3>🎮 Acciones de turno</h3>
+                <div id="action-buttons">
+                    <button id="btn-roll" onclick="tirarDados()">🎲 Tirar dados</button>
+                    <button id="btn-buy" class="btn-gold" onclick="comprarPropiedadActual()">💰 Comprar</button>
+                    <button id="btn-auction" class="btn-blue" onclick="iniciarSubastaActual()">🔨 Subastar</button>
+                    <button id="btn-end" class="btn-red" onclick="terminarTurno()">⏭️ Terminar turno</button>
+                </div>
+                <div style="margin-top:8px;">
+                    <button class="btn-dark" onclick="abrirModalIntercambio()">🤝 Proponer intercambio</button>
+                </div>
+            </div>
+
+            <div id="auction-box" class="card-box oculto">
+                <h3>🔨 Subasta en curso</h3>
+                <div id="auction-info"></div>
+                <div style="margin-top:8px;">
+                    <input type="number" id="inp-bid" placeholder="Monto" style="width:100px;">
+                    <button class="btn-gold" onclick="pujarSubasta()">Pujar</button>
+                    <button class="btn-red" onclick="cerrarSubasta()">Cerrar subasta</button>
+                </div>
+            </div>
+
+            <div id="trade-box" class="card-box oculto">
+                <h3>🤝 Intercambio pendiente</h3>
+                <div id="trade-info"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL INFO CASILLA -->
+    <div id="modal-cell" class="modal-bg oculto" onclick="if(event.target===this)cerrarModalCell()">
+        <div class="modal" id="modal-cell-content"></div>
+    </div>
+
+    <!-- MODAL INTERCAMBIO -->
+    <div id="modal-trade" class="modal-bg oculto" onclick="if(event.target===this)cerrarModalTrade()">
+        <div class="modal">
+            <h3 style="color:#f1c40f; margin-top:0;">Proponer Intercambio</h3>
+            <label>Jugador destino:</label>
+            <select id="tr-target" style="width:100%;" onchange="renderPropsTrade()"></select>
+            <label>Dinero que OFRECES ($M):</label>
+            <input type="number" id="tr-offer-cash" value="0" min="0" style="width:100%;">
+            <label>Propiedades que OFRECES:</label>
+            <div id="tr-offer-props" style="max-height:110px; overflow-y:auto; font-size:0.85rem;"></div>
+            <label>Dinero que PIDES ($M):</label>
+            <input type="number" id="tr-req-cash" value="0" min="0" style="width:100%;">
+            <label>Propiedades que PIDES:</label>
+            <div id="tr-req-props" style="max-height:110px; overflow-y:auto; font-size:0.85rem;"></div>
+            <div style="margin-top:12px; text-align:right;">
+                <button class="btn-dark" onclick="cerrarModalTrade()">Cancelar</button>
+                <button onclick="enviarIntercambio()">Enviar oferta</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const USUARIO = localStorage.getItem('usuario_actual_sesion') || 'Invitado';
+        document.getElementById('user-badge').textContent = `Jugador: ${USUARIO}`;
+
+        const TOKENS = ['🚗','🎩','🐕','🚢','🥾','🛒'];
+        const COLORS = ['#e74c3c','#3498db','#2ecc71','#f1c40f','#9b59b6','#e67e22'];
+        const GROUP_COLORS = {
+            brown:'#8d5524', lightblue:'#87cefa', pink:'#ff69b4', orange:'#ff8c00',
+            red:'#e74c3c', yellow:'#f1c40f', green:'#27ae60', darkblue:'#1f4e79',
+            rail:'#34495e', util:'#7f8c8d'
+        };
+
+        // Tablero clásico 40 casillas (0 = Salida)
+        const BOARD = [
+            {i:0, name:'SALIDA', type:'go'},
+            {i:1, name:'Av. Mediterráneo', type:'prop', group:'brown', price:60, house:50, rent:[2,10,30,90,160,250]},
+            {i:2, name:'Arca Comunal', type:'chest'},
+            {i:3, name:'Av. Báltica', type:'prop', group:'brown', price:60, house:50, rent:[4,20,60,180,320,450]},
+            {i:4, name:'Imp. sobre Renta', type:'tax', amount:200},
+            {i:5, name:'Ferrocarril Reading', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
+            {i:6, name:'Av. Oriental', type:'prop', group:'lightblue', price:100, house:50, rent:[6,30,90,270,400,550]},
+            {i:7, name:'Fortuna', type:'chance'},
+            {i:8, name:'Av. Vermont', type:'prop', group:'lightblue', price:100, house:50, rent:[6,30,90,270,400,550]},
+            {i:9, name:'Av. Connecticut', type:'prop', group:'lightblue', price:120, house:50, rent:[8,40,100,300,450,600]},
+            {i:10, name:'CÁRCEL / Visita', type:'jail'},
+            {i:11, name:'Plaza San Carlos', type:'prop', group:'pink', price:140, house:100, rent:[10,50,150,450,625,750]},
+            {i:12, name:'Comp. Eléctrica', type:'util', group:'util', price:150},
+            {i:13, name:'Av. Estados', type:'prop', group:'pink', price:140, house:100, rent:[10,50,150,450,625,750]},
+            {i:14, name:'Av. Virginia', type:'prop', group:'pink', price:160, house:100, rent:[12,60,180,500,700,900]},
+            {i:15, name:'Ferrocarril Penn.', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
+            {i:16, name:'Plaza St. James', type:'prop', group:'orange', price:180, house:100, rent:[14,70,200,550,750,950]},
+            {i:17, name:'Arca Comunal', type:'chest'},
+            {i:18, name:'Av. Tennessee', type:'prop', group:'orange', price:180, house:100, rent:[14,70,200,550,750,950]},
+            {i:19, name:'Av. Nueva York', type:'prop', group:'orange', price:200, house:100, rent:[16,80,220,600,800,1000]},
+            {i:20, name:'PARADA LIBRE', type:'freeparking'},
+            {i:21, name:'Av. Kentucky', type:'prop', group:'red', price:220, house:150, rent:[18,90,250,700,875,1050]},
+            {i:22, name:'Fortuna', type:'chance'},
+            {i:23, name:'Av. Indiana', type:'prop', group:'red', price:220, house:150, rent:[18,90,250,700,875,1050]},
+            {i:24, name:'Av. Illinois', type:'prop', group:'red', price:240, house:150, rent:[20,100,300,750,925,1100]},
+            {i:25, name:'Ferrocarril B. & O.', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
+            {i:26, name:'Av. Atlántico', type:'prop', group:'yellow', price:260, house:150, rent:[22,110,330,800,975,1150]},
+            {i:27, name:'Av. Ventnor', type:'prop', group:'yellow', price:260, house:150, rent:[22,110,330,800,975,1150]},
+            {i:28, name:'Comp. de Agua', type:'util', group:'util', price:150},
+            {i:29, name:'Jardines Marvin', type:'prop', group:'yellow', price:280, house:150, rent:[24,120,360,850,1025,1200]},
+            {i:30, name:'VAYA A LA CÁRCEL', type:'gotojail'},
+            {i:31, name:'Av. Pacífico', type:'prop', group:'green', price:300, house:200, rent:[26,130,390,900,1100,1275]},
+            {i:32, name:'Av. Carolina N.', type:'prop', group:'green', price:300, house:200, rent:[26,130,390,900,1100,1275]},
+            {i:33, name:'Arca Comunal', type:'chest'},
+            {i:34, name:'Av. Pensilvania', type:'prop', group:'green', price:320, house:200, rent:[28,150,450,1000,1200,1400]},
+            {i:35, name:'Ferrocarril Vía R.', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
+            {i:36, name:'Fortuna', type:'chance'},
+            {i:37, name:'Plaza Park', type:'prop', group:'darkblue', price:350, house:200, rent:[35,175,500,1100,1300,1500]},
+            {i:38, name:'Impuesto de Lujo', type:'tax', amount:100},
+            {i:39, name:'Paseo Tablado', type:'prop', group:'darkblue', price:400, house:200, rent:[50,200,600,1400,1700,2000]}
+        ];
+
+        // Cartas clásicas de Fortuna
+        const CHANCE_CARDS = [
+            { text: 'Avanza hasta la SALIDA (cobra $200).', action: 'move', to: 0 },
+            { text: 'Avanza hasta Av. Illinois.', action: 'move', to: 24 },
+            { text: 'Avanza hasta Plaza San Carlos.', action: 'move', to: 11 },
+            { text: 'Avanza hasta Paseo Tablado.', action: 'move', to: 39 },
+            { text: 'El banco te paga un dividendo de $50.', action: 'cash', amount: 50 },
+            { text: 'Retrocede 3 casillas.', action: 'back', steps: 3 },
+            { text: 'Ve directamente a la Cárcel.', action: 'jail' },
+            { text: 'Reparaciones generales: paga $25 por casa y $100 por hotel.', action: 'repairs', house: 25, hotel: 100 },
+            { text: 'Multa por exceso de velocidad: paga $15.', action: 'cash', amount: -15 },
+            { text: 'Tu préstamo de construcción vence: cobra $150.', action: 'cash', amount: 150 },
+            { text: 'Has sido elegido presidente de la junta: paga $50 a cada jugador.', action: 'payEach', amount: 50 }
+        ];
+
+        // Cartas clásicas de Arca Comunal
+        const CHEST_CARDS = [
+            { text: 'Avanza hasta la SALIDA (cobra $200).', action: 'move', to: 0 },
+            { text: 'Error bancario a tu favor: cobra $200.', action: 'cash', amount: 200 },
+            { text: 'Honorarios médicos: paga $50.', action: 'cash', amount: -50 },
+            { text: 'Por venta de acciones recibes $50.', action: 'cash', amount: 50 },
+            { text: 'Ve directamente a la Cárcel.', action: 'jail' },
+            { text: 'Vence el fondo de vacaciones: cobra $100.', action: 'cash', amount: 100 },
+            { text: 'Devolución de impuestos: cobra $20.', action: 'cash', amount: 20 },
+            { text: 'Es tu cumpleaños: cobra $10 de cada jugador.', action: 'collectEach', amount: 10 },
+            { text: 'Vence el seguro de vida: cobra $100.', action: 'cash', amount: 100 },
+            { text: 'Paga $100 por gastos de hospital.', action: 'cash', amount: -100 },
+            { text: 'Paga $50 por colegiatura.', action: 'cash', amount: -50 },
+            { text: 'Cobra $25 por consultoría.', action: 'cash', amount: 25 },
+            { text: 'Evaluación de calle: paga $40 por casa y $115 por hotel.', action: 'repairs', house: 40, hotel: 115 },
+            { text: 'Segundo lugar en concurso de belleza: cobra $10.', action: 'cash', amount: 10 },
+            { text: 'Heredas $100.', action: 'cash', amount: 100 }
+        ];
+
+        let salaActual = null;
+        let estadoActual = null;
+        let unsub = null;
+
+        function gridPos(i) {
+            if (i <= 10) return { row: 11, col: 11 - i };
+            if (i <= 19) return { row: 11 - (i - 10), col: 1 };
+            if (i <= 30) return { row: 1, col: 1 + (i - 20) };
+            return { row: 1 + (i - 30), col: 11 };
+        }
+
+        function crearTableroDOM() {
+            const board = document.getElementById('board');
+            board.querySelectorAll('.cell').forEach(c => c.remove());
+            BOARD.forEach(sq => {
+                const div = document.createElement('div');
+                div.className = 'cell';
+                div.id = `cell-${sq.i}`;
+                const pos = gridPos(sq.i);
+                div.style.gridRow = pos.row;
+                div.style.gridColumn = pos.col;
+                div.onclick = () => abrirModalCell(sq.i);
+                div.innerHTML = `
+                    ${sq.group ? `<div class="color-bar" style="background:${GROUP_COLORS[sq.group]}"></div>` : ''}
+                    <div class="name">${sq.name}</div>
+                    <div class="houses" id="houses-${sq.i}"></div>
+                    <div class="pawns" id="pawns-${sq.i}"></div>
+                    ${sq.price ? `<div class="price">$${sq.price}</div>` : ''}
+                    <div class="owner-dot oculto" id="owner-${sq.i}"></div>
+                `;
+                board.appendChild(div);
+            });
+        }
+
+        async function crearSala() {
+            const code = Math.random().toString(36).substring(2, 7).toUpperCase();
+            await db.collection('salas_monopoly').doc(code).set({
+                estado: 'esperando',
+                admin: USUARIO,
+                opciones: { go400: true, freeParking: true },
+                jugadores: [{ nombre: USUARIO, ficha: '🚗', color: COLORS[0], pos: 0, dinero: 1500, carcel: 0 }],
+                props: {}, // { idx: { owner, houses } }
+                pot: 0,
+                turno: 0,
+                dado: [0, 0],
+                yaTiro: false,
+                subasta: null,
+                trade: null,
+                logs: [`${USUARIO} creó la sala ${code}`]
+            });
+            escucharSala(code);
+        }
+
+        async function unirseSala() {
+            const code = document.getElementById('inp-code').value.trim().toUpperCase();
+            if (!code) return;
+            const ref = db.collection('salas_monopoly').doc(code);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                if (!doc.exists) throw new Error('Sala no existe');
+                const d = doc.data();
+                if (!d.jugadores.some(j => j.nombre === USUARIO)) {
+                    const usadas = d.jugadores.map(j => j.ficha);
+                    const libre = TOKENS.find(t => !usadas.includes(t)) || '🎲';
+                    d.jugadores.push({
+                        nombre: USUARIO, ficha: libre,
+                        color: COLORS[d.jugadores.length % COLORS.length],
+                        pos: 0, dinero: 1500, carcel: 0
+                    });
+                    d.logs.unshift(`${USUARIO} se unió a la sala`);
+                    tx.update(ref, { jugadores: d.jugadores, logs: d.logs.slice(0, 25) });
+                }
+            });
+            escucharSala(code);
+        }
+
+        function escucharSala(code) {
+            salaActual = code;
+            document.getElementById('lobby').classList.add('oculto');
+            if (unsub) unsub();
+            unsub = db.collection('salas_monopoly').doc(code).onSnapshot(doc => {
+                if (!doc.exists) return;
+                estadoActual = doc.data();
+                if (estadoActual.estado === 'esperando') renderWaiting(estadoActual);
+                else renderGame(estadoActual);
+            });
+        }
+
+        function renderWaiting(d) {
+            document.getElementById('waiting').classList.remove('oculto');
+            document.getElementById('game').classList.add('oculto');
+            document.getElementById('w-code').textContent = salaActual;
+
+            const usadas = d.jugadores.filter(j => j.nombre !== USUARIO).map(j => j.ficha);
+            const yo = d.jugadores.find(j => j.nombre === USUARIO);
+            const tg = document.getElementById('tokens-grid');
+            tg.innerHTML = '';
+            TOKENS.forEach(t => {
+                const b = document.createElement('button');
+                b.className = 'token-btn';
+                b.textContent = t;
+                if (yo && yo.ficha === t) b.classList.add('selected');
+                if (usadas.includes(t)) { b.classList.add('taken'); b.disabled = true; }
+                b.onclick = () => elegirFicha(t);
+                tg.appendChild(b);
+            });
+
+            const isAdmin = d.admin === USUARIO;
+            document.getElementById('admin-options').classList.toggle('oculto', !isAdmin);
+            document.getElementById('opt-go400').checked = d.opciones.go400;
+            document.getElementById('opt-free-parking').checked = d.opciones.freeParking;
+
+            document.getElementById('w-players').innerHTML = d.jugadores
+                .map(j => `<div class="player-row"><span>${j.ficha} ${j.nombre}</span><span>${j.nombre===d.admin?'👑 Admin':''}</span></div>`).join('');
+        }
+
+        async function elegirFicha(ficha) {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                if (d.jugadores.some(j => j.nombre !== USUARIO && j.ficha === ficha)) return;
+                const yo = d.jugadores.find(j => j.nombre === USUARIO);
+                if (yo) yo.ficha = ficha;
+                tx.update(ref, { jugadores: d.jugadores });
+            });
+        }
+
+        async function actualizarOpciones() {
+            await db.collection('salas_monopoly').doc(salaActual).update({
+                opciones: {
+                    go400: document.getElementById('opt-go400').checked,
+                    freeParking: document.getElementById('opt-free-parking').checked
+                }
+            });
+        }
+
+        async function iniciarPartida() {
+            await db.collection('salas_monopoly').doc(salaActual).update({
+                estado: 'jugando',
+                logs: [`¡Partida iniciada! Turno de ${estadoActual.jugadores[0].nombre}`]
+            });
+        }
+
+        function addLog(d, msg) {
+            d.logs.unshift(msg);
+            if (d.logs.length > 30) d.logs.pop();
+        }
+
+        function calcularAlquiler(sq, propInfo, d) {
+            if (sq.type === 'rail') {
+                const count = BOARD.filter(s => s.type === 'rail' && d.props[s.i]?.owner === propInfo.owner).length;
+                return sq.rent[Math.max(0, count - 1)];
+            }
+            if (sq.type === 'util') {
+                const count = BOARD.filter(s => s.type === 'util' && d.props[s.i]?.owner === propInfo.owner).length;
+                const sum = (d.dado[0] + d.dado[1]) || 7;
+                return sum * (count >= 2 ? 10 : 4);
+            }
+            const h = propInfo.houses || 0;
+            return sq.rent[Math.min(h, 5)];
+        }
+
+        function renderGame(d) {
+            document.getElementById('waiting').classList.add('oculto');
+            document.getElementById('game').classList.remove('oculto');
+            if (!document.getElementById('cell-0')) crearTableroDOM();
+
+            document.getElementById('g-code').textContent = salaActual;
+            document.getElementById('pot-box').textContent = `Pozo Parada Libre: $${d.pot}M`;
+            document.getElementById('dice-box').textContent = `🎲 ${d.dado[0] || '-'}  ${d.dado[1] || '-'}`;
+            const cur = d.jugadores[d.turno];
+            document.getElementById('turn-banner').textContent = `Turno de: ${cur.ficha} ${cur.nombre}`;
+            document.getElementById('log-box').innerHTML = d.logs.map(l => `<div>• ${l}</div>`).join('');
+
+            BOARD.forEach(sq => {
+                document.getElementById(`pawns-${sq.i}`).innerHTML = '';
+                const ownerDot = document.getElementById(`owner-${sq.i}`);
+                const housesDiv = document.getElementById(`houses-${sq.i}`);
+                const pInfo = d.props[sq.i];
+                if (pInfo && pInfo.owner) {
+                    const ow = d.jugadores.find(j => j.nombre === pInfo.owner);
+                    ownerDot.style.background = ow ? ow.color : '#fff';
+                    ownerDot.classList.remove('oculto');
+                    const h = pInfo.houses || 0;
+                    housesDiv.textContent = h === 5 ? '🏨' : (h > 0 ? '🏠'.repeat(h) : '');
+                } else {
+                    ownerDot.classList.add('oculto');
+                    housesDiv.textContent = '';
+                }
+            });
+
+            d.jugadores.forEach(j => {
+                const span = document.createElement('span');
+                span.textContent = j.ficha;
+                document.getElementById(`pawns-${j.pos}`).appendChild(span);
+            });
+
+            document.getElementById('players-list').innerHTML = d.jugadores.map((j, idx) => `
+                <div class="player-row ${idx === d.turno ? 'active' : ''}">
+                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${j.color};margin-right:4px;"></span>${j.ficha} ${j.nombre} ${j.carcel>0?'⛓️':''}</span>
+                    <strong style="color:#2ecc71;">$${j.dinero}M</strong>
+                </div>
+            `).join('');
+
+            const miTurno = cur.nombre === USUARIO;
+            const sq = BOARD[cur.pos];
+            const sinDueno = (sq.type === 'prop' || sq.type === 'rail' || sq.type === 'util') && !d.props[sq.i];
+
+            document.getElementById('btn-roll').disabled = !miTurno || d.yaTiro || !!d.subasta;
+            document.getElementById('btn-buy').disabled = !miTurno || !sinDueno || cur.dinero < (sq.price || 0);
+            document.getElementById('btn-auction').disabled = !miTurno || !sinDueno || !!d.subasta;
+            document.getElementById('btn-end').disabled = !miTurno || !d.yaTiro || !!d.subasta;
+
+            // Subasta
+            const ab = document.getElementById('auction-box');
+            if (d.subasta) {
+                ab.classList.remove('oculto');
+                document.getElementById('auction-info').innerHTML =
+                    `<strong>${BOARD[d.subasta.propId].name}</strong><br>Mejor puja: $${d.subasta.bid}M (${d.subasta.bidder || 'Nadie'})`;
+            } else ab.classList.add('oculto');
+
+            // Intercambio
+            const tb = document.getElementById('trade-box');
+            if (d.trade) {
+                tb.classList.remove('oculto');
+                const t = d.trade;
+                const offerNames = t.offerProps.map(i => BOARD[i].name).join(', ') || 'ninguna';
+                const reqNames = t.reqProps.map(i => BOARD[i].name).join(', ') || 'ninguna';
+                let btns = '';
+                if (t.to === USUARIO) {
+                    btns = `<button onclick="responderTrade(true)">Aceptar</button><button class="btn-red" onclick="responderTrade(false)">Rechazar</button>`;
+                } else if (t.from === USUARIO) {
+                    btns = `<button class="btn-red" onclick="responderTrade(false)">Cancelar</button>`;
+                }
+                document.getElementById('trade-info').innerHTML =
+                    `${t.from} → ${t.to}<br>Ofrece: $${t.offerCash}M + [${offerNames}]<br>Pide: $${t.reqCash}M + [${reqNames}]<br>${btns}`;
+            } else tb.classList.add('oculto');
+        }
+
+        function cobrarImpuesto(d, jugador, monto) {
+            jugador.dinero -= monto;
+            if (d.opciones.freeParking) d.pot += monto;
+        }
+
+        function aplicarCasilla(d, j) {
+            const sq = BOARD[j.pos];
+            if (sq.type === 'go' && d.opciones.go400) {
+                j.dinero += 200; // ya cobró 200 al pasar -> total 400
+                addLog(d, `🌟 ${j.nombre} cayó exacto en SALIDA y cobró bono total de $400M`);
+            } else if (sq.type === 'tax') {
+                cobrarImpuesto(d, j, sq.amount);
+                addLog(d, `💸 ${j.nombre} pagó $${sq.amount}M en ${sq.name}`);
+            } else if (sq.type === 'freeparking' && d.opciones.freeParking && d.pot > 0) {
+                j.dinero += d.pot;
+                addLog(d, `🎉 ${j.nombre} cobró el pozo de Parada Libre: $${d.pot}M`);
+                d.pot = 0;
+            } else if (sq.type === 'gotojail') {
+                j.pos = 10; j.carcel = 1;
+                addLog(d, `⛓️ ${j.nombre} fue enviado a la Cárcel`);
+            } else if (sq.type === 'chance' || sq.type === 'chest') {
+                const mazo = sq.type === 'chance' ? CHANCE_CARDS : CHEST_CARDS;
+                const card = mazo[Math.floor(Math.random() * mazo.length)];
+                addLog(d, `🃏 ${sq.name}: "${card.text}"`);
+                if (card.action === 'cash') {
+                    if (card.amount < 0) cobrarImpuesto(d, j, Math.abs(card.amount));
+                    else j.dinero += card.amount;
+                } else if (card.action === 'move') {
+                    if (card.to < j.pos || card.to === 0) j.dinero += 200;
+                    j.pos = card.to;
+                    aplicarCasilla(d, j);
+                } else if (card.action === 'back') {
+                    j.pos = (j.pos - card.steps + 40) % 40;
+                    aplicarCasilla(d, j);
+                } else if (card.action === 'jail') {
+                    j.pos = 10; j.carcel = 1;
+                } else if (card.action === 'repairs') {
+                    let tot = 0;
+                    Object.values(d.props).forEach(p => {
+                        if (p.owner === j.nombre) tot += p.houses === 5 ? card.hotel : (p.houses || 0) * card.house;
+                    });
+                    cobrarImpuesto(d, j, tot);
+                } else if (card.action === 'payEach') {
+                    d.jugadores.forEach(o => { if (o.nombre !== j.nombre) { j.dinero -= card.amount; o.dinero += card.amount; } });
+                } else if (card.action === 'collectEach') {
+                    d.jugadores.forEach(o => { if (o.nombre !== j.nombre) { o.dinero -= card.amount; j.dinero += card.amount; } });
+                }
+            } else if ((sq.type === 'prop' || sq.type === 'rail' || sq.type === 'util') && d.props[sq.i] && d.props[sq.i].owner !== j.nombre) {
+                const pInfo = d.props[sq.i];
+                const rent = calcularAlquiler(sq, pInfo, d);
+                const owner = d.jugadores.find(x => x.nombre === pInfo.owner);
+                j.dinero -= rent;
+                if (owner) owner.dinero += rent;
+                addLog(d, `🏠 ${j.nombre} pagó $${rent}M de alquiler a ${pInfo.owner} en ${sq.name}`);
+            }
+        }
+
+        async function tirarDados() {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                const j = d.jugadores[d.turno];
+                if (j.nombre !== USUARIO || d.yaTiro) return;
+
+                const d1 = 1 + Math.floor(Math.random() * 6);
+                const d2 = 1 + Math.floor(Math.random() * 6);
+                d.dado = [d1, d2];
+                d.yaTiro = true;
+
+                if (j.carcel > 0) {
+                    if (d1 === d2 || j.carcel >= 3) {
+                        j.carcel = 0;
+                        addLog(d, `🔓 ${j.nombre} salió de la cárcel (${d1}+${d2})`);
+                    } else {
+                        j.carcel++;
+                        addLog(d, `⛓️ ${j.nombre} sigue en la cárcel (${d1}+${d2})`);
+                        tx.update(ref, d); return;
+                    }
+                }
+
+                const oldPos = j.pos;
+                j.pos = (j.pos + d1 + d2) % 40;
+                if (j.pos < oldPos) {
+                    j.dinero += 200;
+                    addLog(d, `💵 ${j.nombre} pasó por SALIDA y cobró $200M`);
+                }
+                addLog(d, `🎲 ${j.nombre} sacó ${d1}+${d2} y llegó a ${BOARD[j.pos].name}`);
+                aplicarCasilla(d, j);
+                tx.update(ref, d);
+            });
+        }
+
+        async function comprarPropiedadActual() {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                const j = d.jugadores[d.turno];
+                const sq = BOARD[j.pos];
+                if (j.nombre !== USUARIO || d.props[sq.i] || j.dinero < sq.price) return;
+                j.dinero -= sq.price;
+                d.props[sq.i] = { owner: j.nombre, houses: 0 };
+                addLog(d, `🏷️ ${j.nombre} compró ${sq.name} por $${sq.price}M`);
+                tx.update(ref, d);
+            });
+        }
+
+        async function terminarTurno() {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                if (d.jugadores[d.turno].nombre !== USUARIO) return;
+                d.turno = (d.turno + 1) % d.jugadores.length;
+                d.yaTiro = false;
+                addLog(d, `➡️ Turno de ${d.jugadores[d.turno].nombre}`);
+                tx.update(ref, d);
+            });
+        }
+
+        // SUBASTAS
+        async function iniciarSubastaActual() {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                const j = d.jugadores[d.turno];
+                if (j.nombre !== USUARIO || d.props[j.pos]) return;
+                d.subasta = { propId: j.pos, bid: 10, bidder: null };
+                addLog(d, `🔨 ¡Subasta iniciada por ${BOARD[j.pos].name}!`);
+                tx.update(ref, d);
+            });
+        }
+
+        async function pujarSubasta() {
+            const monto = parseInt(document.getElementById('inp-bid').value, 10);
+            if (!monto) return;
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                const yo = d.jugadores.find(j => j.nombre === USUARIO);
+                if (!d.subasta || monto <= d.subasta.bid || yo.dinero < monto) return;
+                d.subasta.bid = monto;
+                d.subasta.bidder = USUARIO;
+                addLog(d, `🔨 ${USUARIO} pujó $${monto}M por ${BOARD[d.subasta.propId].name}`);
+                tx.update(ref, d);
+            });
+        }
+
+        async function cerrarSubasta() {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                if (!d.subasta) return;
+                if (d.subasta.bidder) {
+                    const g = d.jugadores.find(j => j.nombre === d.subasta.bidder);
+                    if (g && g.dinero >= d.subasta.bid) {
+                        g.dinero -= d.subasta.bid;
+                        d.props[d.subasta.propId] = { owner: g.nombre, houses: 0 };
+                        addLog(d, `✅ ${g.nombre} ganó ${BOARD[d.subasta.propId].name} por $${d.subasta.bid}M`);
+                    }
+                } else {
+                    addLog(d, `❌ Nadie ofertó por ${BOARD[d.subasta.propId].name}`);
+                }
+                d.subasta = null;
+                tx.update(ref, d);
+            });
+        }
+
+        // CONSTRUIR CASAS / HOTEL
+        async function construirCasa(propId) {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                const sq = BOARD[propId];
+                const p = d.props[propId];
+                const yo = d.jugadores.find(j => j.nombre === USUARIO);
+                if (!p || p.owner !== USUARIO || sq.type !== 'prop' || (p.houses || 0) >= 5 || yo.dinero < sq.house) return;
+                yo.dinero -= sq.house;
+                p.houses = (p.houses || 0) + 1;
+                addLog(d, `🏠 ${USUARIO} construyó en ${sq.name} (${p.houses === 5 ? 'Hotel' : p.houses + ' casa(s)'})`);
+                tx.update(ref, d);
+            });
+            cerrarModalCell();
+        }
+
+        // MODAL INFO CASILLA
+        function abrirModalCell(i) {
+            const sq = BOARD[i];
+            const d = estadoActual;
+            const pInfo = d?.props?.[i];
+            let html = `<h3 style="color:#f1c40f; margin-top:0;">${sq.name}</h3>`;
+            if (sq.type === 'prop') {
+                html += `<div style="height:12px;background:${GROUP_COLORS[sq.group]};border-radius:4px;margin-bottom:8px;"></div>`;
+                html += `<p>Precio de compra: <strong>$${sq.price}M</strong><br>Dueño: <strong>${pInfo?.owner || 'Disponible'}</strong><br>Costo casa/hotel: <strong>$${sq.house}M</strong></p>`;
+                html += `<table class="rent-table">
+                    <tr><td>Alquiler base</td><td>$${sq.rent[0]}M</td></tr>
+                    <tr><td>Con 1 casa</td><td>$${sq.rent[1]}M</td></tr>
+                    <tr><td>Con 2 casas</td><td>$${sq.rent[2]}M</td></tr>
+                    <tr><td>Con 3 casas</td><td>$${sq.rent[3]}M</td></tr>
+                    <tr><td>Con 4 casas</td><td>$${sq.rent[4]}M</td></tr>
+                    <tr><td>Con HOTEL</td><td>$${sq.rent[5]}M</td></tr>
+                </table>`;
+                if (pInfo?.owner === USUARIO && (pInfo.houses || 0) < 5) {
+                    html += `<button class="btn-gold" onclick="construirCasa(${i})">Construir ${pInfo.houses===4?'Hotel':'Casa'} ($${sq.house}M)</button>`;
+                }
+            } else if (sq.type === 'rail') {
+                html += `<p>Precio: <strong>$${sq.price}M</strong><br>Dueño: <strong>${pInfo?.owner || 'Disponible'}</strong><br>1/2/3/4 estaciones: $25 / $50 / $100 / $200</p>`;
+            } else if (sq.type === 'util') {
+                html += `<p>Precio: <strong>$${sq.price}M</strong><br>Dueño: <strong>${pInfo?.owner || 'Disponible'}</strong><br>1 servicio: dados x4 · 2 servicios: dados x10</p>`;
+            } else {
+                html += `<p>Casilla especial: <strong>${sq.name}</strong>${sq.amount ? ` (Pago: $${sq.amount}M)` : ''}</p>`;
+            }
+            html += `<div style="text-align:right;margin-top:12px;"><button class="btn-dark" onclick="cerrarModalCell()">Cerrar</button></div>`;
+            document.getElementById('modal-cell-content').innerHTML = html;
+            document.getElementById('modal-cell').classList.remove('oculto');
+        }
+        function cerrarModalCell() { document.getElementById('modal-cell').classList.add('oculto'); }
+
+        // INTERCAMBIOS
+        function abrirModalIntercambio() {
+            const sel = document.getElementById('tr-target');
+            sel.innerHTML = estadoActual.jugadores
+                .filter(j => j.nombre !== USUARIO)
+                .map(j => `<option value="${j.nombre}">${j.nombre}</option>`).join('');
+            renderPropsTrade();
+            document.getElementById('modal-trade').classList.remove('oculto');
+        }
+        function cerrarModalTrade() { document.getElementById('modal-trade').classList.add('oculto'); }
+        function renderPropsTrade() {
+            const target = document.getElementById('tr-target').value;
+            const myProps = Object.entries(estadoActual.props).filter(([,v]) => v.owner === USUARIO);
+            const tgProps = Object.entries(estadoActual.props).filter(([,v]) => v.owner === target);
+            document.getElementById('tr-offer-props').innerHTML = myProps.map(([k]) =>
+                `<label style="display:block;"><input type="checkbox" class="tr-of" value="${k}"> ${BOARD[k].name}</label>`).join('') || 'Ninguna';
+            document.getElementById('tr-req-props').innerHTML = tgProps.map(([k]) =>
+                `<label style="display:block;"><input type="checkbox" class="tr-rq" value="${k}"> ${BOARD[k].name}</label>`).join('') || 'Ninguna';
+        }
+        async function enviarIntercambio() {
+            const to = document.getElementById('tr-target').value;
+            const offerCash = parseInt(document.getElementById('tr-offer-cash').value || '0', 10);
+            const reqCash = parseInt(document.getElementById('tr-req-cash').value || '0', 10);
+            const offerProps = [...document.querySelectorAll('.tr-of:checked')].map(el => Number(el.value));
+            const reqProps = [...document.querySelectorAll('.tr-rq:checked')].map(el => Number(el.value));
+            await db.collection('salas_monopoly').doc(salaActual).update({
+                trade: { from: USUARIO, to, offerCash, reqCash, offerProps, reqProps }
+            });
+            cerrarModalTrade();
+        }
+        async function responderTrade(aceptar) {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const doc = await tx.get(ref);
+                const d = doc.data();
+                const t = d.trade;
+                if (!t) return;
+                if (aceptar && t.to === USUARIO) {
+                    const a = d.jugadores.find(j => j.nombre === t.from);
+                    const b = d.jugadores.find(j => j.nombre === t.to);
+                    if (a.dinero >= t.offerCash && b.dinero >= t.reqCash) {
+                        a.dinero -= t.offerCash; b.dinero += t.offerCash;
+                        b.dinero -= t.reqCash; a.dinero += t.reqCash;
+                        t.offerProps.forEach(i => { if (d.props[i]) d.props[i].owner = t.to; });
+                        t.reqProps.forEach(i => { if (d.props[i]) d.props[i].owner = t.from; });
+                        addLog(d, `🤝 Intercambio aceptado entre ${t.from} y ${t.to}`);
+                    }
+                } else {
+                    addLog(d, `❌ Intercambio cancelado/rechazado`);
+                }
+                d.trade = null;
+                tx.update(ref, d);
+            });
+        }
+    </script>
+</body>
+</html>
