@@ -650,6 +650,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
         let animatingPositions = false;
         let visualPos = {};
         let lastEventIdSeen = 0;
+        let firmaPuja = '';
+        let horaPuja = 0;
 
         // =====================================================
         //  SISTEMA DE HIPOTECAS Y BANCARROTA
@@ -732,13 +734,14 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                 restante -= valor;
             }
 
-            // 4. Pagar el resto al acreedor
-            const totalPagado = efectivoUsado + (monto - restante);
+            // 4. Descontar la deuda y pagar al acreedor
+            const pagado = Math.min(monto, efectivoUsado + jugador.dinero);
+            jugador.dinero -= pagado - efectivoUsado;
             if (acreedorNombre) {
                 const acreedor = d.jugadores.find(j => j.nombre === acreedorNombre);
-                if (acreedor) acreedor.dinero += totalPagado;
+                if (acreedor) acreedor.dinero += pagado;
             } else if (d.opciones && d.opciones.freeParking) {
-                d.pot = (d.pot || 0) + totalPagado;
+                d.pot = (d.pot || 0) + pagado;
             }
 
             // 5. Si aún queda deuda → BANCARROTA
@@ -793,6 +796,16 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
         // =====================================================
         //  FIN SISTEMA HIPOTECAS/BANCARROTA
         // =====================================================
+
+        // Si quien tiene el turno quebró, pasa al siguiente jugador activo
+        function saltarQuebrados(d) {
+            if (d.trade && d.jugadores.some(j => j.bancarrota && (j.nombre === d.trade.from || j.nombre === d.trade.to))) d.trade = null;
+            if (!d.jugadores[d.turno].bancarrota || d.jugadores.every(j => j.bancarrota)) return;
+            do d.turno = (d.turno + 1) % d.jugadores.length;
+            while (d.jugadores[d.turno].bancarrota);
+            d.yaTiro = false;
+            d.subasta = null;
+        }
 
         function gridPos(i) {
             if (i <= 10) return { row: 11, col: 11 - i };
@@ -849,11 +862,12 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
             const code = document.getElementById('inp-code').value.trim().toUpperCase();
             if (!code) return;
             const ref = db.collection('salas_monopoly').doc(code);
-            await db.runTransaction(async tx => {
+            try { await db.runTransaction(async tx => {
                 const doc = await tx.get(ref);
                 if (!doc.exists) throw new Error('Sala no existe');
                 const d = doc.data();
                 if (!d.jugadores.some(j => j.nombre === USUARIO)) {
+                    if (d.estado !== 'esperando') throw new Error('La partida ya empezó');
                     const usadas = d.jugadores.map(j => j.ficha);
                     const libre = TOKENS.find(t => !usadas.includes(t.emoji))?.emoji || '🎲';
                     d.jugadores.push({
@@ -863,7 +877,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                     });
                     tx.update(ref, { jugadores: d.jugadores });
                 }
-            });
+            }); } catch (e) { alert(e.message); return; }
             escucharSala(code);
         }
 
@@ -1110,9 +1124,13 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
             const sinDueno = (sq.type === 'prop' || sq.type === 'rail' || sq.type === 'util') && (!d.props || !d.props[sq.i]);
 
             document.getElementById('btn-roll').disabled = !miTurno || d.yaTiro || !!d.subasta || rollingAnim;
-            document.getElementById('btn-buy').disabled = !miTurno || !sinDueno || cur.dinero < (sq.price || 0);
-            document.getElementById('btn-auction').disabled = !miTurno || !sinDueno || !!d.subasta;
+            document.getElementById('btn-buy').disabled = !miTurno || !d.yaTiro || !!d.subasta || !sinDueno || cur.dinero < (sq.price || 0);
+            document.getElementById('btn-auction').disabled = !miTurno || !d.yaTiro || !sinDueno || !!d.subasta;
             document.getElementById('btn-end').disabled = !miTurno || !d.yaTiro || !!d.subasta;
+
+            const firma = d.subasta ? `${d.subasta.propId}-${d.subasta.bid}-${d.subasta.bidder}` : '';
+            if (firma !== firmaPuja) { firmaPuja = firma; horaPuja = Date.now(); }
+            document.querySelector('#auction-box .btn-red').disabled = !miTurno;
 
             const ab = document.getElementById('auction-box');
             if (d.subasta) {
@@ -1144,6 +1162,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
         }
 
         function calcularAlquiler(sq, propInfo, d) {
+            if (propInfo.mortgaged) return 0;
             if (sq.type === 'rail') {
                 const count = BOARD.filter(s => s.type === 'rail' && d.props && d.props[s.i] && d.props[s.i].owner === propInfo.owner && !d.props[s.i].mortgaged).length;
                 return sq.rent[Math.max(0, count - 1)];
@@ -1217,14 +1236,17 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                     }
                 } else if (card.action === 'payEach') {
                     // Paga a cada jugador
-                    const total = card.amount * (d.jugadores.length - 1);
+                    const otros = d.jugadores.filter(o => o.nombre !== j.nombre && !o.bancarrota);
+                    const total = card.amount * otros.length;
                     if (!aplicarPago(j, total, d, 'MULTIPLE_' + card.amount)) {
-                        declararBancarrota(j, d, 'MULTIPLE_' + card.amount);
+                        declararBancarrota(j, d, 'BANCO');
                     } else {
-                        d.jugadores.forEach(o => { if (o.nombre !== j.nombre) o.dinero += card.amount; });
+                        otros.forEach(o => o.dinero += card.amount);
                     }
                 } else if (card.action === 'collectEach') {
-                    d.jugadores.forEach(o => { if (o.nombre !== j.nombre) { o.dinero -= card.amount; j.dinero += card.amount; } });
+                    d.jugadores.filter(o => o.nombre !== j.nombre && !o.bancarrota).forEach(o => {
+                        if (!aplicarPago(o, card.amount, d, j.nombre)) declararBancarrota(o, d, j.nombre);
+                    });
                 }
             } else if ((sq.type === 'prop' || sq.type === 'rail' || sq.type === 'util') && d.props && d.props[sq.i] && d.props[sq.i].owner !== j.nombre) {
                 const pInfo = d.props[sq.i];
@@ -1290,6 +1312,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
 
                 // Verificar fin de partida
                 const ganador = verificarFinPartida(d);
+                saltarQuebrados(d);
 
                 tx.update(ref, d);
 
@@ -1307,7 +1330,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                 const d = doc.data();
                 const j = d.jugadores[d.turno];
                 const sq = BOARD[j.pos];
-                if (j.nombre !== USUARIO || (d.props && d.props[sq.i]) || j.dinero < sq.price) return;
+                if (j.nombre !== USUARIO || !d.yaTiro || d.subasta || !['prop','rail','util'].includes(sq.type) || (d.props && d.props[sq.i]) || j.dinero < sq.price) return;
                 j.dinero -= sq.price;
                 if (!d.props) d.props = {};
                 d.props[sq.i] = { owner: j.nombre, houses: 0, mortgaged: false };
@@ -1343,7 +1366,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                 const doc = await tx.get(ref);
                 const d = doc.data();
                 const j = d.jugadores[d.turno];
-                if (j.nombre !== USUARIO || (d.props && d.props[j.pos])) return;
+                if (j.nombre !== USUARIO || !d.yaTiro || d.subasta || (d.props && d.props[j.pos])) return;
                 d.subasta = { propId: j.pos, bid: 10, bidder: null };
                 tx.update(ref, d);
             });
@@ -1365,11 +1388,13 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
         }
 
         async function cerrarSubasta() {
+            const faltan = Math.ceil((10000 - (Date.now() - horaPuja)) / 1000);
+            if (faltan > 0) { alert(`Espera ${faltan} s para que los demás puedan pujar.`); return; }
             const ref = db.collection('salas_monopoly').doc(salaActual);
             await db.runTransaction(async tx => {
                 const doc = await tx.get(ref);
                 const d = doc.data();
-                if (!d.subasta) return;
+                if (!d.subasta || d.jugadores[d.turno].nombre !== USUARIO) return;
                 if (d.subasta.bidder) {
                     const g = d.jugadores.find(j => j.nombre === d.subasta.bidder);
                     if (g && g.dinero >= d.subasta.bid) {
@@ -1472,10 +1497,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                 p.mortgaged = true;
                 yo.dinero += valor;
 
-                tx.update(ref, {
-                    [`props.${propId}.mortgaged`]: true,
-                    [`jugadores.${d.jugadores.indexOf(yo)}.dinero`]: yo.dinero
-                });
+                tx.update(ref, d);
             });
             // Si estábamos en crisis, reabrir
             const d = estadoActual;
@@ -1503,10 +1525,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                 p.mortgaged = false;
                 yo.dinero -= costo;
 
-                tx.update(ref, {
-                    [`props.${propId}.mortgaged`]: false,
-                    [`jugadores.${d.jugadores.indexOf(yo)}.dinero`]: yo.dinero
-                });
+                tx.update(ref, d);
             });
             abrirModalGestion();
         }
@@ -1596,6 +1615,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
 
                 declararBancarrota(yo, d, 'BANCO');
                 const ganador = verificarFinPartida(d);
+                saltarQuebrados(d);
                 tx.update(ref, d);
             });
             document.getElementById('modal-crisis').classList.add('oculto');
