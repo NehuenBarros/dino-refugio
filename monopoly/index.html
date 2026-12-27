@@ -368,6 +368,49 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
     <script src="../firebase-config.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style id="tema-refugio">
+:root{--gold:#ffc23d;--panel:#173a33;--panel-2:#215046;--board-border:#3a2415}
+body{font-family:Nunito,system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0,#2f7560,#0d211d 75%) fixed}
+h2,h3,.board-logo,.victory-box h2{font-family:'Bagel Fat One',cursive;font-weight:400!important}
+.panel,.card-box,.modal:not(.crisis-box){background:linear-gradient(160deg,#1d4a40f2,#102a25f2);border:2px solid #ffc23d55;box-shadow:0 16px 36px #0008,inset 0 1px #fff2}
+.top-bar{background:#0007}
+button{border-radius:14px}button:hover:not(:disabled){filter:brightness(1.12)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.game-layout{perspective:1600px}
+.board-wrap{padding:14px;border-radius:24px;background:repeating-linear-gradient(95deg,#6b4226 0 14px,#5a361e 14px 30px);box-shadow:0 14px 0 #2b190c,0 40px 60px #000a,inset 0 0 0 3px #ffc23d88;transition:transform .6s;transform-origin:50% 60%}
+.tresd .board-wrap{transform:rotateX(28deg) scale(.96)}
+.tresd .pawn{transform:rotateX(-28deg)}
+.board{border-width:4px;background:#3a2415;gap:1px}
+.cell{border:0;border-radius:3px;background:linear-gradient(#fffaea,#f1dfb8);color:#2b1c0e;box-shadow:inset 0 0 0 var(--marco,0) var(--own,transparent)}
+.cell.duena{--marco:3px}
+.cell.corner{background:radial-gradient(circle,#ffe39a,#e9ac4b)}
+.cell.actual{animation:late 1.2s infinite alternate;z-index:3}
+@keyframes late{from{box-shadow:inset 0 0 0 2px #ff7a1a}to{box-shadow:inset 0 0 0 5px #ff7a1a,0 0 18px 5px #ffb020}}
+.cell .color-bar{box-shadow:inset 0 5px #fff5,inset 0 -4px #0003}
+.cell .price{background:#3a2415;color:#ffe9b0;border-radius:99px;padding:1px 4px}
+.cell .houses{filter:drop-shadow(0 2px 1px #0008)}
+.board-center{border-radius:6px;background:radial-gradient(circle,#0000 30%,#06181499),repeating-conic-gradient(from 0deg at 50% 50%,#2f7d5f 0 10deg,#347f62 10deg 20deg)}
+.board-center::after{content:'🌋 🌴 🦕 🦖 🌿 🥚';position:absolute;bottom:3%;font-size:clamp(1rem,3vw,2.2rem);word-spacing:.4em;filter:drop-shadow(0 4px 3px #0008)}
+.board-logo{font-size:clamp(1.2rem,3.6vw,3rem);color:#ffe28a;background:linear-gradient(#8a5530,#5b3319);border:4px solid #ffd36b;border-radius:40px 18px;transform:rotate(-4deg);text-shadow:0 4px 0 #2b1508;letter-spacing:1px}
+.mini-deck{width:74px;height:104px;border:4px solid #fff3d6;box-shadow:4px 4px 0 #fff3d6aa,8px 8px 0 #0005;text-align:center}
+.die{font-size:0!important;border:0;background-color:#fff8e6;--p:radial-gradient(circle,#2b1c0e 62%,#0000 66%);background-repeat:no-repeat;background-size:24% 24%;box-shadow:inset -4px -5px 0 #0002,0 6px 0 #b79b6a,0 12px 14px #0007}
+.die[data-n="1"]{background-image:var(--p);background-position:50% 50%}
+.die[data-n="2"]{background-image:var(--p),var(--p);background-position:15% 15%,85% 85%}
+.die[data-n="3"]{background-image:var(--p),var(--p),var(--p);background-position:15% 15%,50% 50%,85% 85%}
+.die[data-n="4"]{background-image:var(--p),var(--p),var(--p),var(--p);background-position:15% 15%,85% 15%,15% 85%,85% 85%}
+.die[data-n="5"]{background-image:var(--p),var(--p),var(--p),var(--p),var(--p);background-position:15% 15%,85% 15%,15% 85%,85% 85%,50% 50%}
+.die[data-n="6"]{background-image:var(--p),var(--p),var(--p),var(--p),var(--p),var(--p);background-position:20% 12%,80% 12%,20% 50%,80% 50%,20% 88%,80% 88%}
+.pawn{display:grid;place-items:center;width:1.45em;height:1.45em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--pc,#ddd) 65%);box-shadow:0 3px 0 #0008;font-size:clamp(.6rem,1.45vw,1.15rem)}
+.player-row{border-radius:14px;padding:11px}
+.plata{position:fixed;left:50%;top:40%;z-index:200;font:400 2.4rem 'Bagel Fat One',cursive;text-shadow:0 3px 0 #000;pointer-events:none;animation:sube 1.8s forwards}
+@keyframes sube{to{translate:0 -120px;opacity:0}}
+.confeti{position:fixed;top:-40px;z-index:200;font-size:26px;pointer-events:none;animation:cae 3.5s linear forwards}
+@keyframes cae{to{translate:0 110vh;rotate:540deg}}
+#btn-3d{position:fixed;right:12px;bottom:12px;z-index:50}
+@media(max-width:680px){.board-wrap{padding:6px}.board-center::after{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
     <div class="top-bar">
@@ -1659,5 +1702,66 @@
             });
         }
     </script>
+<script id="tema-refugio-js">
+// Capa visual: no cambia reglas ni datos de la partida
+document.querySelector('.board-logo').textContent = 'Dino Refugio';
+['die-1','die-2'].forEach(id => {
+    const el = document.getElementById(id);
+    const marcar = () => el.dataset.n = Math.max(1, DIE_FACES.indexOf(el.textContent));
+    new MutationObserver(marcar).observe(el, {childList:true});
+    marcar();
+});
+const b3d = document.createElement('button');
+b3d.id = 'btn-3d'; b3d.className = 'btn-gold'; b3d.textContent = 'Vista 3D';
+b3d.onclick = () => b3d.textContent = document.getElementById('game').classList.toggle('tresd') ? 'Vista plana' : 'Vista 3D';
+document.body.append(b3d);
+
+const fichasOriginal = dibujarFichas;
+dibujarFichas = function (d) {
+    fichasOriginal(d);
+    document.querySelectorAll('.pawn').forEach(p => {
+        const j = d.jugadores.find(j => j.ficha === p.textContent);
+        if (j) p.style.setProperty('--pc', j.color);
+    });
+};
+function decorar(d) {
+    BOARD.forEach(sq => {
+        const c = document.getElementById(`cell-${sq.i}`);
+        const dueno = d.jugadores.find(j => j.nombre === d.props?.[sq.i]?.owner);
+        c.classList.toggle('duena', !!dueno);
+        c.style.setProperty('--own', dueno ? dueno.color : 'transparent');
+        c.classList.toggle('actual', d.jugadores[d.turno].pos === sq.i);
+    });
+}
+const juegoOriginal = renderGame;
+renderGame = async function (d, prev) {
+    const antes = prev?.jugadores?.find(j => j.nombre === USUARIO)?.dinero;
+    const ahora = d.jugadores.find(j => j.nombre === USUARIO)?.dinero;
+    await juegoOriginal(d, prev);
+    decorar(d);
+    if (antes !== undefined && ahora !== undefined && antes !== ahora) {
+        const s = document.createElement('div');
+        s.className = 'plata';
+        s.textContent = `${ahora > antes ? '+' : '−'}$${Math.abs(ahora - antes)}M`;
+        s.style.color = ahora > antes ? '#6dff9c' : '#ff7b6b';
+        document.body.append(s);
+        setTimeout(() => s.remove(), 1800);
+    }
+};
+const victoria = document.getElementById('modal-victory');
+let festejado = false;
+new MutationObserver(() => {
+    const visible = !victoria.classList.contains('oculto');
+    if (visible && !festejado) for (let i = 0; i < 60; i++) {
+        const s = document.createElement('span');
+        s.className = 'confeti';
+        s.textContent = ['🦖','🦕','🥚','💰','⭐'][i % 5];
+        s.style.cssText = `left:${Math.random() * 100}vw;animation-delay:${Math.random() * 2}s`;
+        document.body.append(s);
+        setTimeout(() => s.remove(), 5800);
+    }
+    festejado = visible;
+}).observe(victoria, {attributes:true, attributeFilter:['class']});
+</script>
 </body>
 </html>
