@@ -1783,5 +1783,157 @@ new MutationObserver(() => {
     festejado = visible;
 }).observe(victoria, {attributes:true, attributeFilter:['class']});
 </script>
+<script id="bots-js">
+// Bots: los controla el navegador del administrador, que debe quedarse abierto
+const NOMBRES_BOT = ['🤖 Rex', '🤖 Trici', '🤖 Ptero'];
+const NIVELES = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil' };
+
+const cajaBots = document.createElement('div');
+cajaBots.innerHTML = '<h3 style="color:var(--gold)">🤖 Bots</h3>' + NOMBRES_BOT.map((n, i) =>
+    `<label style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">${n}
+     <select id="bot-${i}" style="padding:8px;border-radius:8px"><option value="">Sin bot</option>${Object.entries(NIVELES).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`).join('');
+document.getElementById('admin-options').append(cajaBots);
+cajaBots.onchange = async () => {
+    const niveles = NOMBRES_BOT.map((_, i) => document.getElementById(`bot-${i}`).value);
+    const ref = db.collection('salas_monopoly').doc(salaActual);
+    await db.runTransaction(async tx => {
+        const d = (await tx.get(ref)).data();
+        if (d.estado !== 'esperando') return;
+        const lista = d.jugadores.filter(j => !j.bot);
+        niveles.forEach((nivel, i) => {
+            if (!nivel) return;
+            const usadas = lista.map(j => j.ficha);
+            const ficha = TOKENS.find(t => !usadas.includes(t.emoji))?.emoji || '🎲';
+            lista.push({ nombre: NOMBRES_BOT[i], ficha, bot: true, nivel, pos: 0, dinero: 1500, carcel: 0, bancarrota: false });
+        });
+        lista.forEach((j, i) => j.color = COLORS[i % COLORS.length]);
+        tx.update(ref, { jugadores: lista });
+    });
+};
+const esperaOriginal = renderWaiting;
+renderWaiting = function (d) {
+    esperaOriginal(d);
+    NOMBRES_BOT.forEach((n, i) => document.getElementById(`bot-${i}`).value = d.jugadores.find(j => j.nombre === n)?.nivel || '');
+};
+
+const delGrupo = sq => BOARD.filter(s => s.group === sq.group);
+// ¿Con esta propiedad el jugador completa el color?
+const completa = (d, j, sq) => delGrupo(sq).every(s => s.i === sq.i || d.props?.[s.i]?.owner === j.nombre);
+
+function botTrato(d, b) {
+    const t = d.trade, a = d.jugadores.find(j => j.nombre === t.from);
+    const validas = a && !a.bancarrota && a.dinero >= t.offerCash && b.dinero >= t.reqCash &&
+        t.offerProps.every(i => d.props?.[i]?.owner === t.from) && t.reqProps.every(i => d.props?.[i]?.owner === b.nombre);
+    const valor = (ids, para) => ids.reduce((s, i) => s + BOARD[i].price * (b.nivel === 'dificil' && completa(d, para, BOARD[i]) ? 2.5 : 1), 0);
+    const exige = { facil: 0.9, normal: 1.2, dificil: 1.4 }[b.nivel];
+    if (validas && t.offerCash + valor(t.offerProps, b) >= (t.reqCash + valor(t.reqProps, a)) * exige) {
+        a.dinero += t.reqCash - t.offerCash;
+        b.dinero += t.offerCash - t.reqCash;
+        t.offerProps.forEach(i => d.props[i].owner = b.nombre);
+        t.reqProps.forEach(i => d.props[i].owner = a.nombre);
+    }
+    d.trade = null;
+}
+
+// Hace UNA jugada sobre d. Devuelve false si ningún bot tiene algo que hacer.
+function botActuar(d, quieto) {
+    const vivos = d.jugadores.filter(j => j.bot && !j.bancarrota);
+    const destino = d.trade && vivos.find(j => j.nombre === d.trade.to);
+    if (destino) { botTrato(d, destino); return true; }
+
+    const turno = d.jugadores[d.turno];
+    if (d.subasta) {
+        const sq = BOARD[d.subasta.propId], puja = d.subasta.bid + 10;
+        const postor = vivos.find(b => {
+            const factor = { facil: 0.6, normal: 0.9, dificil: completa(d, b, sq) ? 1.5 : 1.05 }[b.nivel];
+            return d.subasta.bidder !== b.nombre && puja <= sq.price * factor && b.dinero >= puja;
+        });
+        if (postor) { d.subasta.bid = puja; d.subasta.bidder = postor.nombre; return true; }
+        if (!turno.bot || quieto < 10000) return false;
+        const g = d.jugadores.find(j => j.nombre === d.subasta.bidder);
+        if (g && !g.bancarrota && g.dinero >= d.subasta.bid) {
+            g.dinero -= d.subasta.bid;
+            (d.props ||= {})[d.subasta.propId] = { owner: g.nombre, houses: 0, mortgaged: false };
+        }
+        d.subasta = null;
+        return true;
+    }
+    if (!turno.bot || turno.bancarrota) return false;
+    const b = turno, nivel = b.nivel;
+
+    if (!d.yaTiro) {
+        const d1 = 1 + Math.floor(Math.random() * 6), d2 = 1 + Math.floor(Math.random() * 6);
+        d.dado = [d1, d2];
+        d.yaTiro = true;
+        b.decidio = false;
+        if (b.carcel > 0) {
+            if (d1 !== d2 && b.carcel < 3) { b.carcel++; return true; }
+            b.carcel = 0;
+        }
+        const antes = b.pos;
+        b.pos = (b.pos + d1 + d2) % 40;
+        if (b.pos < antes) b.dinero += 200;
+        aplicarCasilla(d, b);
+        verificarFinPartida(d);
+        saltarQuebrados(d);
+        return true;
+    }
+
+    const sq = BOARD[b.pos];
+    if (!b.decidio && sq.price && !d.props?.[sq.i]) {
+        b.decidio = true;
+        const reserva = { facil: 0, normal: 200, dificil: completa(d, b, sq) ? 0 : 100 }[nivel];
+        if (b.dinero - sq.price >= reserva && (nivel !== 'facil' || Math.random() < 0.6)) {
+            b.dinero -= sq.price;
+            (d.props ||= {})[sq.i] = { owner: b.nombre, houses: 0, mortgaged: false };
+        } else if (nivel !== 'facil') {
+            d.subasta = { propId: sq.i, bid: 10, bidder: null };
+        }
+        return true;
+    }
+
+    const mias = Object.entries(d.props || {}).filter(([, p]) => p.owner === b.nombre).map(([i, p]) => ({ sq: BOARD[i], p }));
+    const reserva = { facil: 700, normal: 400, dificil: 250 }[nivel];
+    const hipotecada = mias.find(m => m.p.mortgaged && b.dinero - costoLevantarHipoteca(m.sq) >= reserva);
+    if (hipotecada) {
+        b.dinero -= costoLevantarHipoteca(hipotecada.sq);
+        hipotecada.p.mortgaged = false;
+        return true;
+    }
+    const obra = mias.filter(m => m.sq.type === 'prop' && !m.p.mortgaged && (m.p.houses || 0) < 5 && b.dinero - m.sq.house >= reserva &&
+            (nivel !== 'facil' || delGrupo(m.sq).every(s => d.props[s.i]?.owner === b.nombre)))
+        .sort((x, y) => y.sq.price - x.sq.price)[0];
+    if (obra && (nivel !== 'normal' || Math.random() < 0.6)) {
+        b.dinero -= obra.sq.house;
+        obra.p.houses = (obra.p.houses || 0) + 1;
+        return true;
+    }
+
+    do d.turno = (d.turno + 1) % d.jugadores.length;
+    while (d.jugadores[d.turno].bancarrota);
+    d.yaTiro = false;
+    return true;
+}
+
+let fotoBot = '', cambioBot = Date.now(), botOcupado = false;
+setInterval(async () => {
+    const e = estadoActual;
+    if (!e) return;
+    const foto = JSON.stringify(e);
+    if (foto !== fotoBot) { fotoBot = foto; cambioBot = Date.now(); }
+    const quieto = Date.now() - cambioBot;
+    // Pausa entre jugadas para que se alcancen a ver
+    if (botOcupado || rollingAnim || quieto < 2500 || e.estado !== 'jugando' || e.admin !== USUARIO || !e.jugadores.some(j => j.bot)) return;
+    botOcupado = true;
+    try {
+        const ref = db.collection('salas_monopoly').doc(salaActual);
+        await db.runTransaction(async tx => {
+            const d = (await tx.get(ref)).data();
+            if (d.estado === 'jugando' && botActuar(d, quieto)) tx.update(ref, d);
+        });
+    } catch (err) { console.error('Bot:', err); }
+    botOcupado = false;
+}, 1000);
+</script>
 </body>
 </html>
