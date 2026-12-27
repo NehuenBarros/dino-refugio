@@ -1,1281 +1,306 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Monopoly 2D Online</title>
-    <style>
-        :root {
-            --bg: #0f1720;
-            --panel: #1a2634;
-            --panel-2: #243447;
-            --gold: #f1c40f;
-            --green: #2ecc71;
-            --red: #e74c3c;
-            --blue: #2980b9;
-            --orange: #e67e22;
-            --board-felt: #c8e6c9;
-            --board-border: #1b2836;
-        }
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background: radial-gradient(circle at top, #1c2e40 0%, #0f1720 70%);
-            color: #ecf0f1;
-            margin: 0;
-            padding: 10px;
-            min-height: 100vh;
-        }
-        a { color: var(--gold); text-decoration: none; font-weight: 700; }
-        .top-bar {
-            display: flex; justify-content: space-between; align-items: center;
-            max-width: 1420px; margin: 0 auto 10px; padding: 6px 12px;
-            background: rgba(26, 38, 52, 0.85); border-radius: 12px;
-            border: 1px solid rgba(255,255,255,0.08);
-            font-size: 0.92rem;
-        }
-        .panel {
-            background: linear-gradient(160deg, var(--panel), #141e29);
-            border: 2px solid rgba(241, 196, 15, 0.35);
-            border-radius: 18px;
-            padding: 22px;
-            max-width: 820px;
-            margin: 24px auto;
-            box-shadow: 0 18px 45px rgba(0,0,0,0.45);
-        }
-        input, select, button {
-            font-family: inherit;
-            padding: 10px 14px;
-            border-radius: 10px;
-            border: none;
-            font-weight: 700;
-            margin: 3px;
-            transition: transform 0.15s, filter 0.15s, opacity 0.15s;
-        }
-        input, select {
-            background: #ecf0f1;
-            color: #1a252f;
-        }
-        button {
-            cursor: pointer;
-            background: linear-gradient(135deg, #2ecc71, #27ae60);
-            color: #0e1a12;
-            box-shadow: 0 4px 0 #1e8449;
-        }
-        button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 #1e8449; }
-        button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
-        .btn-blue { background: linear-gradient(135deg, #3498db, #2980b9); color: #fff; box-shadow: 0 4px 0 #1f618d; }
-        .btn-red { background: linear-gradient(135deg, #e74c3c, #c0392b); color: #fff; box-shadow: 0 4px 0 #962d22; }
-        .btn-gold { background: linear-gradient(135deg, #f1c40f, #f39c12); color: #1a252f; box-shadow: 0 4px 0 #b7950b; }
-        .btn-dark { background: linear-gradient(135deg, #34495e, #2c3e50); color: #ecf0f1; box-shadow: 0 4px 0 #1a252f; }
-        .oculto { display: none !important; }
-
-        /* SELECTOR DE FICHAS MEJORADO */
-        .tokens-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-            gap: 12px;
-            margin: 14px 0;
-        }
-        .token-card {
-            background: linear-gradient(145deg, #243447, #1a2634);
-            border: 2px solid #3c5168;
-            border-radius: 14px;
-            padding: 12px 8px;
-            color: #fff;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 4px;
-            box-shadow: 0 6px 14px rgba(0,0,0,0.25);
-        }
-        .token-card:hover:not(:disabled) {
-            transform: translateY(-4px);
-            border-color: var(--gold);
-        }
-        .token-card .tk-emoji { font-size: 2.2rem; line-height: 1.1; }
-        .token-card .tk-name { font-size: 0.82rem; letter-spacing: 0.3px; }
-        .token-card .tk-status { font-size: 0.7rem; color: #95a5a6; }
-        .token-card.selected {
-            border-color: var(--gold);
-            background: linear-gradient(145deg, #3a4f2d, #243420);
-            box-shadow: 0 0 18px rgba(241, 196, 15, 0.4);
-        }
-        .token-card.selected .tk-status { color: var(--gold); }
-        .token-card.taken {
-            opacity: 0.35;
-            filter: grayscale(80%);
-            cursor: not-allowed;
-        }
-
-        /* LAYOUT PRINCIPAL */
-        .game-layout {
-            display: grid;
-            grid-template-columns: minmax(290px, min(780px, 94vw)) 1fr;
-            gap: 16px;
-            max-width: 1420px;
-            margin: 0 auto;
-            align-items: start;
-        }
-        @media (max-width: 1020px) {
-            .game-layout { grid-template-columns: 1fr; justify-items: center; }
-            .sidebar { width: 100%; max-width: 780px; }
-        }
-
-        /* TABLERO 11x11 RESPONSIVE */
-        .board-wrap {
-            width: 100%;
-            max-width: 780px;
-            padding: 6px;
-            background: #1b2836;
-            border-radius: 14px;
-            box-shadow: 0 20px 50px rgba(0,0,0,0.6), inset 0 0 0 2px rgba(241,196,15,0.25);
-        }
-        .board {
-            display: grid;
-            grid-template-columns: repeat(11, 1fr);
-            grid-template-rows: repeat(11, 1fr);
-            width: 100%;
-            aspect-ratio: 1 / 1;
-            background: var(--board-felt);
-            border: 3px solid var(--board-border);
-            border-radius: 8px;
-            position: relative;
-            color: #1a252f;
-            user-select: none;
-            overflow: hidden;
-        }
-        .cell {
-            border: 1px solid rgba(27, 40, 54, 0.55);
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            align-items: center;
-            padding: 1px;
-            cursor: pointer;
-            position: relative;
-            background: linear-gradient(180deg, #f8fcf9, #eaf5ec);
-            overflow: hidden;
-            text-align: center;
-            transition: filter 0.15s;
-        }
-        .cell:hover { filter: brightness(0.95); outline: 2px solid var(--gold); z-index: 5; }
-        .cell.corner { background: linear-gradient(145deg, #e8f5e9, #d0e8d2); font-weight: 800; }
-        .cell .color-bar {
-            height: 22%;
-            min-height: 7px;
-            width: 100%;
-            border-bottom: 1px solid rgba(0,0,0,0.45);
-            flex-shrink: 0;
-        }
-        .cell .name {
-            font-weight: 700;
-            font-size: clamp(0.42rem, 0.72vw, 0.62rem);
-            line-height: 1.05;
-            padding: 1px;
-            word-break: break-word;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        .cell .special-icon {
-            font-size: clamp(0.75rem, 1.5vw, 1.35rem);
-            line-height: 1;
-            margin: auto 0;
-        }
-        .cell .price {
-            font-size: clamp(0.4rem, 0.65vw, 0.56rem);
-            font-weight: 700;
-            color: #2c3e50;
-            line-height: 1;
-        }
-        .cell .houses {
-            font-size: clamp(0.42rem, 0.75vw, 0.65rem);
-            line-height: 1;
-            min-height: 8px;
-        }
-        .cell .owner-dot {
-            position: absolute;
-            bottom: 2px;
-            right: 2px;
-            width: clamp(6px, 0.9vw, 10px);
-            height: clamp(6px, 0.9vw, 10px);
-            border-radius: 50%;
-            border: 1px solid #000;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.5);
-        }
-        .cell .pawns {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: center;
-            gap: 1px;
-            pointer-events: none;
-            z-index: 4;
-        }
-        .pawn {
-            font-size: clamp(0.85rem, 1.65vw, 1.35rem);
-            filter: drop-shadow(0 2px 2px rgba(0,0,0,0.65));
-            animation: pawnHop 0.24s ease-out;
-        }
-        @keyframes pawnHop {
-            0% { transform: translateY(-10px) scale(1.25); }
-            100% { transform: translateY(0) scale(1); }
-        }
-
-        /* MODO CELULAR: LIMPIO Y SIN LETRAS ESTORBOSAS */
-        @media (max-width: 680px) {
-            body { padding: 6px; }
-            .board-wrap { padding: 3px; }
-            .cell .name, .cell .price { display: none; }
-            .cell .color-bar { height: 28%; min-height: 8px; }
-            .cell.corner .special-icon { font-size: 1rem; }
-            .board-logo { font-size: 1.05rem !important; padding: 5px 12px !important; letter-spacing: 1px !important; }
-            .pot-box { font-size: 0.7rem !important; padding: 4px 10px !important; }
-            .die { width: 38px !important; height: 38px !important; font-size: 1.7rem !important; }
-            #turn-banner { font-size: 0.76rem !important; }
-            .deck-cards { display: none !important; }
-        }
-
-        /* CENTRO DEL TABLERO */
-        .board-center {
-            grid-column: 2 / 11;
-            grid-row: 2 / 11;
-            background: radial-gradient(circle, #d4eed6 0%, #b4dbb7 100%);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 12px;
-            text-align: center;
-            position: relative;
-        }
-        .deck-cards {
-            position: absolute;
-            inset: 14%;
-            pointer-events: none;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .mini-deck {
-            width: 78px; height: 50px; border-radius: 8px;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 0.6rem; font-weight: 900; color: #fff; text-transform: uppercase;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.28);
-            border: 2px solid #fff;
-        }
-        .mini-deck.chest { background: linear-gradient(135deg, #2980b9, #1b4f72); transform: rotate(-28deg); }
-        .mini-deck.chance { background: linear-gradient(135deg, #f39c12, #d35400); transform: rotate(28deg); }
-
-        .board-logo {
-            background: linear-gradient(135deg, #e74c3c, #b02a1d);
-            color: #fff;
-            padding: 10px 26px;
-            font-size: 1.9rem;
-            font-weight: 900;
-            letter-spacing: 3px;
-            border: 4px solid #fff;
-            border-radius: 6px;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.32);
-            transform: rotate(-8deg);
-            margin-bottom: 14px;
-            z-index: 2;
-        }
-        .pot-box {
-            background: rgba(20, 30, 39, 0.92);
-            color: var(--gold);
-            padding: 6px 16px;
-            border-radius: 999px;
-            font-weight: 800;
-            font-size: 0.85rem;
-            margin-bottom: 10px;
-            border: 1px solid rgba(241,196,15,0.45);
-            z-index: 2;
-        }
-        .dice-row {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 10px;
-            z-index: 2;
-        }
-        .die {
-            width: 54px;
-            height: 54px;
-            background: linear-gradient(145deg, #ffffff, #e6e9ed);
-            color: #1a252f;
-            border-radius: 12px;
-            border: 2px solid #2c3e50;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2.3rem;
-            box-shadow: 0 6px 12px rgba(0,0,0,0.28);
-            transition: transform 0.2s;
-        }
-        .die.rolling {
-            animation: diceSpin 0.18s linear infinite;
-            color: #e74c3c;
-        }
-        @keyframes diceSpin {
-            0% { transform: rotate(0deg) scale(1.08); }
-            50% { transform: rotate(180deg) scale(0.95); }
-            100% { transform: rotate(360deg) scale(1.08); }
-        }
-        #turn-banner {
-            background: rgba(20, 30, 39, 0.85);
-            color: #fff;
-            padding: 6px 14px;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 0.92rem;
-            z-index: 2;
-        }
-
-        /* SIDEBAR */
-        .sidebar { display: flex; flex-direction: column; gap: 12px; }
-        .card-box {
-            background: linear-gradient(160deg, var(--panel), #141e29);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 14px;
-            padding: 14px;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
-        }
-        .card-box h3 { margin: 0 0 10px; color: var(--gold); font-size: 1rem; }
-        .player-row {
-            display: flex; justify-content: space-between; align-items: center;
-            padding: 8px 10px; border-radius: 10px; margin-bottom: 6px;
-            background: var(--panel-2); font-size: 0.92rem;
-            border: 2px solid transparent;
-        }
-        .player-row.active {
-            border-color: var(--gold);
-            background: #2b3f54;
-            box-shadow: 0 0 12px rgba(241,196,15,0.22);
-        }
-        .actions-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 6px;
-        }
-
-        /* MODALES */
-        .modal-bg {
-            position: fixed; inset: 0; background: rgba(0,0,0,0.75);
-            display: flex; align-items: center; justify-content: center;
-            z-index: 100; padding: 14px;
-            backdrop-filter: blur(3px);
-        }
-        .modal {
-            background: var(--panel); border: 3px solid var(--gold);
-            border-radius: 16px; padding: 20px; max-width: 440px; width: 100%;
-            max-height: 90vh; overflow-y: auto;
-            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
-        }
-        .rent-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.9rem; }
-        .rent-table td { border-bottom: 1px solid #34495e; padding: 5px; }
-        .rent-table td:last-child { text-align: right; font-weight: bold; }
-
-        /* TARJETA OFICIAL ARCA COMUNAL (AZUL) Y FORTUNA (NARANJA) */
-        .event-card {
-            max-width: 390px;
-            width: 100%;
-            border-radius: 18px;
-            padding: 24px 20px;
-            text-align: center;
-            color: #fff;
-            border: 5px solid #fff;
-            box-shadow: 0 22px 55px rgba(0,0,0,0.65);
-            animation: cardPop 0.38s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-        .event-card.chest {
-            background: linear-gradient(145deg, #2e86de, #1b4f72);
-        }
-        .event-card.chance {
-            background: linear-gradient(145deg, #ff9f1a, #d35400);
-        }
-        .event-card .ec-badge {
-            display: inline-block;
-            background: rgba(255,255,255,0.2);
-            padding: 4px 14px;
-            border-radius: 999px;
-            font-weight: 900;
-            letter-spacing: 1.5px;
-            text-transform: uppercase;
-            font-size: 0.8rem;
-            margin-bottom: 12px;
-        }
-        .event-card .ec-icon { font-size: 3rem; margin-bottom: 10px; }
-        .event-card .ec-text {
-            font-size: 1.15rem;
-            font-weight: 700;
-            line-height: 1.45;
-            margin-bottom: 12px;
-        }
-        .event-card .ec-player {
-            font-size: 0.85rem;
-            opacity: 0.9;
-            margin-bottom: 16px;
-        }
-        @keyframes cardPop {
-            0% { transform: scale(0.55) rotateY(70deg); opacity: 0; }
-            100% { transform: scale(1) rotateY(0deg); opacity: 1; }
-        }
-    </style>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="../firebase-config.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dino UNO Online</title>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Nunito:wght@600;900&display=swap" rel="stylesheet">
+<style>
+:root{--noche:#10241f;--hueso:#fff3d6;--r:#e8503a;--g:#2fa35a;--b:#2b7fd9;--y:#f4ae1f;--w:92px}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:600 15px Nunito,system-ui,sans-serif;color:var(--hueso);background:radial-gradient(circle at 50% 40%,#2c6655,var(--noche) 72%) fixed;overflow-x:hidden}
+h1,h2{font-family:'Bagel Fat One',cursive;font-weight:400;margin:6px}
+button,input{font:900 15px Nunito,sans-serif;border:0;border-radius:12px;padding:11px 18px}
+button{background:var(--y);color:#2b1c00;cursor:pointer;box-shadow:0 4px 0 #0006}
+button:active{transform:translateY(3px);box-shadow:none}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+a{color:var(--hueso)}
+.panel{max-width:420px;margin:8vh auto;padding:24px;text-align:center;background:#0007;border-radius:24px}
+.panel input{width:130px;text-transform:uppercase}
+.oculto{display:none!important}
+header{display:flex;justify-content:space-between;padding:10px 16px}
+#rivales{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:4px}
+.rival{background:#0006;border-radius:14px;padding:8px 14px;text-align:center;border:3px solid transparent}
+.turno{border-color:var(--y);box-shadow:0 0 20px var(--y)}
+.mini{display:flex;justify-content:center;height:30px;margin-top:4px}
+.mini i{width:19px;height:29px;margin-left:-9px;background:#3b2a1e;border:2px solid var(--hueso);border-radius:4px}
+#mesa{position:relative;display:flex;gap:34px;justify-content:center;align-items:center;height:250px;--c:var(--g)}
+#aro{position:absolute;width:250px;height:250px;border-radius:50%;border:7px dashed var(--c);opacity:.55;animation:giro 14s linear infinite;filter:drop-shadow(0 0 12px var(--c))}
+#aro.inv{animation-direction:reverse}
+@keyframes giro{to{transform:rotate(360deg)}}
+.carta{position:relative;flex:none;width:var(--w);height:calc(var(--w)*1.5);padding:0;border:5px solid var(--hueso);border-radius:14px;background:linear-gradient(155deg,#fff4,#0000 45%,#0004),var(--c);box-shadow:0 8px 16px #0008;color:#fff}
+.carta::before{content:'';position:absolute;inset:17% 9%;background:var(--hueso);border-radius:50% 50% 50% 50%/60% 60% 40% 40%;box-shadow:inset -5px -8px 0 #0001}
+.carta b,.carta small,.carta em{position:absolute;font-style:normal}
+.carta b{inset:0;display:grid;place-items:center;font:400 calc(var(--w)*.46) 'Bagel Fat One',cursive;color:var(--c);text-shadow:0 3px 0 #0003}
+.carta small{top:3px;left:6px;font:400 calc(var(--w)*.18) 'Bagel Fat One',cursive;text-shadow:0 2px 2px #0008}
+.carta em{right:5px;bottom:4px;font-size:calc(var(--w)*.18)}
+.r{--c:var(--r)}.g{--c:var(--g)}.b{--c:var(--b)}.y{--c:var(--y)}
+.w{--c:#33253f}.w::before{background:conic-gradient(var(--r) 25%,var(--y) 0 50%,var(--g) 0 75%,var(--b) 0)}.w b{color:#fff;text-shadow:0 2px 6px #000}
+.dorso{--c:#3b2a1e;cursor:pointer}.dorso::before{background:#e9c98a}.dorso b{font-size:calc(var(--w)*.4)}
+#pozo{position:relative;z-index:1}#pozo .carta{transform:rotate(-5deg)}
+.cae{animation:cae .45s cubic-bezier(.2,1.5,.4,1)}
+@keyframes cae{from{translate:0 -70px;scale:1.5;opacity:0}}
+#mazo{z-index:1}
+#aviso{text-align:center;min-height:24px;font-size:17px;font-weight:900}
+#acciones{display:flex;gap:10px;justify-content:center;min-height:48px;margin:6px}
+#mano{display:flex;overflow-x:auto;padding:34px 40px 24px}
+#mano .fila{display:flex;margin:auto}
+#mano .carta{margin-left:-24px;cursor:pointer;transition:translate .2s,filter .2s;filter:brightness(.55)}
+#mano .carta.ok{filter:none;translate:0 -14px}
+#mano .carta.ok:hover,#mano .carta.ok:focus-visible{translate:0 -30px;z-index:2}
+#mano .nueva{animation:roba .5s}
+@keyframes roba{from{translate:0 -200px;rotate:-25deg;opacity:0}}
+.vuela{position:fixed!important;margin:0!important;z-index:20;filter:none!important;transition:all .4s ease-in;pointer-events:none}
+.modal{position:fixed;inset:0;z-index:30;display:grid;place-content:center;text-align:center;gap:14px;background:#000b}
+.colores{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.colores button{width:120px;height:100px;background:var(--c);color:#fff;font-size:18px}
+.confeti{position:fixed;top:-30px;z-index:40;font-size:26px;animation:llueve 3s linear forwards;pointer-events:none}
+@keyframes llueve{to{translate:0 110vh;rotate:540deg}}
+@media(max-width:600px){:root{--w:70px}#mesa{height:210px}#aro{width:200px;height:200px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
-    <div class="top-bar">
-        <a href="../index.html">← Volver al selector</a>
-        <div id="user-badge"></div>
-    </div>
-
-    <!-- LOBBY -->
-    <div id="lobby" class="panel" style="text-align:center;">
-        <h2 style="color:var(--gold); margin-top:0; font-size:1.8rem;">🏙️ Monopoly 2D Online</h2>
-        <p style="color:#bdc3c7; margin-bottom:20px;">Crea una sala como administrador o únete con un código</p>
-        <button onclick="crearSala()">✨ Crear Sala (Ser Admin)</button>
-        <div style="margin-top:16px;">
-            <input id="inp-code" placeholder="Código de sala" maxlength="8" style="text-transform:uppercase;">
-            <button class="btn-blue" onclick="unirseSala()">Unirse</button>
-        </div>
-    </div>
-
-    <!-- SALA DE ESPERA -->
-    <div id="waiting" class="panel oculto">
-        <h2 style="margin-top:0;">Sala: <span id="w-code" style="color:var(--gold);"></span></h2>
-        <p style="color:#bdc3c7; margin-bottom:6px;">Elige tu ficha:</p>
-        <div id="tokens-grid" class="tokens-grid"></div>
-
-        <div id="admin-options" class="oculto" style="margin-top:18px; padding-top:14px; border-top:1px solid #34495e;">
-            <h3 style="color:var(--gold); margin-top:0;">⚙️ Reglas extra (Administrador)</h3>
-            <label style="display:block; margin:8px 0; cursor:pointer;">
-                <input type="checkbox" id="opt-go400" checked onchange="actualizarOpciones()">
-                Bono de <strong>$400M</strong> al caer exactamente en <strong>Salida</strong>
-            </label>
-            <label style="display:block; margin:8px 0; cursor:pointer;">
-                <input type="checkbox" id="opt-free-parking" checked onchange="actualizarOpciones()">
-                Pozo en <strong>Parada Libre</strong> (acumula Impuestos, Fortuna y Arca Comunal)
-            </label>
-            <button style="margin-top:12px; width:100%;" onclick="iniciarPartida()">🚀 Iniciar Partida</button>
-        </div>
-
-        <h3 style="margin-top:18px; color:var(--gold);">Jugadores en sala</h3>
-        <div id="w-players"></div>
-    </div>
-
-    <!-- JUEGO -->
-    <div id="game" class="game-layout oculto">
-        <div class="board-wrap">
-            <div class="board" id="board">
-                <div class="board-center">
-                    <div class="deck-cards">
-                        <div class="mini-deck chest">Arca<br>Comunal</div>
-                        <div class="mini-deck chance">Fortuna</div>
-                    </div>
-                    <div class="board-logo">MONOPOLY</div>
-                    <div id="pot-box" class="pot-box">Pozo Parada Libre: $0M</div>
-                    <div class="dice-row">
-                        <div id="die-1" class="die">⚀</div>
-                        <div id="die-2" class="die">⚀</div>
-                    </div>
-                    <div id="turn-banner">Esperando...</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="sidebar">
-            <div class="card-box">
-                <h3>👥 Jugadores · Sala <span id="g-code"></span></h3>
-                <div id="players-list"></div>
-            </div>
-
-            <div class="card-box">
-                <h3>🎮 Acciones de turno</h3>
-                <div class="actions-grid">
-                    <button id="btn-roll" onclick="tirarDados()">🎲 Tirar dados</button>
-                    <button id="btn-buy" class="btn-gold" onclick="comprarPropiedadActual()">💰 Comprar</button>
-                    <button id="btn-auction" class="btn-blue" onclick="iniciarSubastaActual()">🔨 Subastar</button>
-                    <button id="btn-end" class="btn-red" onclick="terminarTurno()">⏭️ Terminar</button>
-                </div>
-                <button class="btn-dark" style="width:100%; margin-top:8px;" onclick="abrirModalIntercambio()">🤝 Proponer intercambio</button>
-            </div>
-
-            <div id="auction-box" class="card-box oculto">
-                <h3>🔨 Subasta en curso</h3>
-                <div id="auction-info"></div>
-                <div style="margin-top:8px; display:flex; gap:4px; flex-wrap:wrap;">
-                    <input type="number" id="inp-bid" placeholder="Monto" style="width:100px;">
-                    <button class="btn-gold" onclick="pujarSubasta()">Pujar</button>
-                    <button class="btn-red" onclick="cerrarSubasta()">Cerrar</button>
-                </div>
-            </div>
-
-            <div id="trade-box" class="card-box oculto">
-                <h3>🤝 Intercambio pendiente</h3>
-                <div id="trade-info"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODAL INFO CASILLA -->
-    <div id="modal-cell" class="modal-bg oculto" onclick="if(event.target===this)cerrarModalCell()">
-        <div class="modal" id="modal-cell-content"></div>
-    </div>
-
-    <!-- MODAL TARJETA ARCA COMUNAL / FORTUNA -->
-    <div id="modal-event-card" class="modal-bg oculto" onclick="if(event.target===this)cerrarEventCard()">
-        <div id="event-card-box" class="event-card chest"></div>
-    </div>
-
-    <!-- MODAL INTERCAMBIO -->
-    <div id="modal-trade" class="modal-bg oculto" onclick="if(event.target===this)cerrarModalTrade()">
-        <div class="modal">
-            <h3 style="color:var(--gold); margin-top:0;">Proponer Intercambio</h3>
-            <label>Jugador destino:</label>
-            <select id="tr-target" style="width:100%;" onchange="renderPropsTrade()"></select>
-            <label>Dinero que OFRECES ($M):</label>
-            <input type="number" id="tr-offer-cash" value="0" min="0" style="width:100%;">
-            <label>Propiedades que OFRECES:</label>
-            <div id="tr-offer-props" style="max-height:110px; overflow-y:auto; font-size:0.88rem; margin:6px 0;"></div>
-            <label>Dinero que PIDES ($M):</label>
-            <input type="number" id="tr-req-cash" value="0" min="0" style="width:100%;">
-            <label>Propiedades que PIDES:</label>
-            <div id="tr-req-props" style="max-height:110px; overflow-y:auto; font-size:0.88rem; margin:6px 0;"></div>
-            <div style="margin-top:12px; text-align:right;">
-                <button class="btn-dark" onclick="cerrarModalTrade()">Cancelar</button>
-                <button onclick="enviarIntercambio()">Enviar oferta</button>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        const USUARIO = localStorage.getItem('usuario_actual_sesion') || 'Invitado';
-        document.getElementById('user-badge').textContent = `👤 ${USUARIO}`;
-
-        const DIE_FACES = ['','⚀','⚁','⚂','⚃','⚄','⚅'];
-        const TOKENS = [
-            { emoji: '🚗', name: 'Auto' },
-            { emoji: '🎩', name: 'Sombrero' },
-            { emoji: '🐕', name: 'Perro' },
-            { emoji: '🚢', name: 'Barco' },
-            { emoji: '🥾', name: 'Bota' },
-            { emoji: '🛒', name: 'Carretilla' },
-            { emoji: '🦖', name: 'Dino' },
-            { emoji: '🚀', name: 'Cohete' }
-        ];
-        const COLORS = ['#e74c3c','#3498db','#2ecc71','#f1c40f','#9b59b6','#e67e22','#1abc9c','#fd79a8'];
-        const GROUP_COLORS = {
-            brown:'#8d5524', lightblue:'#74b9ff', pink:'#fd79a8', orange:'#ff9f1a',
-            red:'#e74c3c', yellow:'#f1c40f', green:'#27ae60', darkblue:'#1f4e79',
-            rail:'#2c3e50', util:'#7f8c8d'
-        };
-
-        const BOARD = [
-            {i:0, name:'SALIDA', icon:'🏁', type:'go'},
-            {i:1, name:'Av. Mediterráneo', type:'prop', group:'brown', price:60, house:50, rent:[2,10,30,90,160,250]},
-            {i:2, name:'Arca Comunal', icon:'🎁', type:'chest'},
-            {i:3, name:'Av. Báltica', type:'prop', group:'brown', price:60, house:50, rent:[4,20,60,180,320,450]},
-            {i:4, name:'Imp. Renta', icon:'💸', type:'tax', amount:200},
-            {i:5, name:'F.C. Reading', icon:'🚂', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
-            {i:6, name:'Av. Oriental', type:'prop', group:'lightblue', price:100, house:50, rent:[6,30,90,270,400,550]},
-            {i:7, name:'Fortuna', icon:'❓', type:'chance'},
-            {i:8, name:'Av. Vermont', type:'prop', group:'lightblue', price:100, house:50, rent:[6,30,90,270,400,550]},
-            {i:9, name:'Av. Connecticut', type:'prop', group:'lightblue', price:120, house:50, rent:[8,40,100,300,450,600]},
-            {i:10, name:'CÁRCEL', icon:'⛓️', type:'jail'},
-            {i:11, name:'Plaza San Carlos', type:'prop', group:'pink', price:140, house:100, rent:[10,50,150,450,625,750]},
-            {i:12, name:'Electricidad', icon:'💡', type:'util', group:'util', price:150},
-            {i:13, name:'Av. Estados', type:'prop', group:'pink', price:140, house:100, rent:[10,50,150,450,625,750]},
-            {i:14, name:'Av. Virginia', type:'prop', group:'pink', price:160, house:100, rent:[12,60,180,500,700,900]},
-            {i:15, name:'F.C. Penn.', icon:'🚂', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
-            {i:16, name:'Plaza St. James', type:'prop', group:'orange', price:180, house:100, rent:[14,70,200,550,750,950]},
-            {i:17, name:'Arca Comunal', icon:'🎁', type:'chest'},
-            {i:18, name:'Av. Tennessee', type:'prop', group:'orange', price:180, house:100, rent:[14,70,200,550,750,950]},
-            {i:19, name:'Av. Nueva York', type:'prop', group:'orange', price:200, house:100, rent:[16,80,220,600,800,1000]},
-            {i:20, name:'PARADA LIBRE', icon:'🅿️', type:'freeparking'},
-            {i:21, name:'Av. Kentucky', type:'prop', group:'red', price:220, house:150, rent:[18,90,250,700,875,1050]},
-            {i:22, name:'Fortuna', icon:'❓', type:'chance'},
-            {i:23, name:'Av. Indiana', type:'prop', group:'red', price:220, house:150, rent:[18,90,250,700,875,1050]},
-            {i:24, name:'Av. Illinois', type:'prop', group:'red', price:240, house:150, rent:[20,100,300,750,925,1100]},
-            {i:25, name:'F.C. B. & O.', icon:'🚂', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
-            {i:26, name:'Av. Atlántico', type:'prop', group:'yellow', price:260, house:150, rent:[22,110,330,800,975,1150]},
-            {i:27, name:'Av. Ventnor', type:'prop', group:'yellow', price:260, house:150, rent:[22,110,330,800,975,1150]},
-            {i:28, name:'Comp. Agua', icon:'💧', type:'util', group:'util', price:150},
-            {i:29, name:'Jardines Marvin', type:'prop', group:'yellow', price:280, house:150, rent:[24,120,360,850,1025,1200]},
-            {i:30, name:'A LA CÁRCEL', icon:'👮', type:'gotojail'},
-            {i:31, name:'Av. Pacífico', type:'prop', group:'green', price:300, house:200, rent:[26,130,390,900,1100,1275]},
-            {i:32, name:'Av. Carolina N.', type:'prop', group:'green', price:300, house:200, rent:[26,130,390,900,1100,1275]},
-            {i:33, name:'Arca Comunal', icon:'🎁', type:'chest'},
-            {i:34, name:'Av. Pensilvania', type:'prop', group:'green', price:320, house:200, rent:[28,150,450,1000,1200,1400]},
-            {i:35, name:'F.C. Vía R.', icon:'🚂', type:'rail', group:'rail', price:200, rent:[25,50,100,200]},
-            {i:36, name:'Fortuna', icon:'❓', type:'chance'},
-            {i:37, name:'Plaza Park', type:'prop', group:'darkblue', price:350, house:200, rent:[35,175,500,1100,1300,1500]},
-            {i:38, name:'Imp. Lujo', icon:'💎', type:'tax', amount:100},
-            {i:39, name:'Paseo Tablado', type:'prop', group:'darkblue', price:400, house:200, rent:[50,200,600,1400,1700,2000]}
-        ];
-
-        // LISTADO OFICIAL DE FORTUNA
-        const CHANCE_CARDS = [
-            { text: 'Avanza hasta la SALIDA. (Cobra $200M)', action: 'move', to: 0 },
-            { text: 'Avanza hasta la Avenida Illinois. Si pasas por la Salida, cobra $200M.', action: 'move', to: 24 },
-            { text: 'Avanza hasta la Plaza San Carlos. Si pasas por la Salida, cobra $200M.', action: 'move', to: 11 },
-            { text: 'Avanza hasta el ferrocarril más cercano.', action: 'nearestRail' },
-            { text: 'Avanza hasta el servicio público más cercano.', action: 'nearestUtil' },
-            { text: 'El banco te paga un dividendo de $50M.', action: 'cash', amount: 50 },
-            { text: 'Retrocede 3 casillas.', action: 'back', steps: 3 },
-            { text: 'Ve directamente a la Cárcel. No pases por la Salida ni cobres $200M.', action: 'jail' },
-            { text: 'Haz reparaciones generales en todas tus propiedades: paga $25M por casa y $100M por hotel.', action: 'repairs', house: 25, hotel: 100 },
-            { text: 'Multa por exceso de velocidad: paga $15M.', action: 'cash', amount: -15 },
-            { text: 'Toma un viaje al Ferrocarril Reading. Si pasas por la Salida, cobra $200M.', action: 'move', to: 5 },
-            { text: 'Da un paseo por el Paseo Tablado. Avanza hasta ahí.', action: 'move', to: 39 },
-            { text: 'Has sido elegido presidente de la junta. Paga $50M a cada jugador.', action: 'payEach', amount: 50 },
-            { text: 'Tu préstamo de construcción vence. Cobra $150M.', action: 'cash', amount: 150 },
-            { text: 'Sal de la cárcel gratis (bono rápido de $50M en esta sala).', action: 'cash', amount: 50 }
-        ];
-
-        // LISTADO OFICIAL DE ARCA COMUNAL
-        const CHEST_CARDS = [
-            { text: 'Avanza hasta la SALIDA. (Cobra $200M)', action: 'move', to: 0 },
-            { text: 'Error bancario a tu favor. Cobra $200M.', action: 'cash', amount: 200 },
-            { text: 'Honorarios del médico. Paga $50M.', action: 'cash', amount: -50 },
-            { text: 'Por venta de acciones recibes $50M.', action: 'cash', amount: 50 },
-            { text: 'Ve directamente a la Cárcel. No pases por la Salida ni cobres $200M.', action: 'jail' },
-            { text: 'El fondo de vacaciones vence. Cobra $100M.', action: 'cash', amount: 100 },
-            { text: 'Devolución de impuestos sobre la renta. Cobra $20M.', action: 'cash', amount: 20 },
-            { text: 'Es tu cumpleaños. Cobra $10M de cada jugador.', action: 'collectEach', amount: 10 },
-            { text: 'Vence tu seguro de vida. Cobra $100M.', action: 'cash', amount: 100 },
-            { text: 'Paga gastos de hospital de $100M.', action: 'cash', amount: -100 },
-            { text: 'Paga cuotas escolares de $50M.', action: 'cash', amount: -50 },
-            { text: 'Recibe $25M por honorarios de consultoría.', action: 'cash', amount: 25 },
-            { text: 'Se te cobra por reparaciones de calle: $40M por casa y $115M por hotel.', action: 'repairs', house: 40, hotel: 115 },
-            { text: 'Has ganado el segundo premio en un concurso de belleza. Cobra $10M.', action: 'cash', amount: 10 },
-            { text: 'Heredas $100M.', action: 'cash', amount: 100 }
-        ];
-
-        let salaActual = null;
-        let estadoActual = null;
-        let unsub = null;
-        let rollingAnim = false;
-        let animatingPositions = false;
-        let visualPos = {}; // { nombre: posActualEnPantalla }
-        let lastEventIdSeen = 0;
-
-        function gridPos(i) {
-            if (i <= 10) return { row: 11, col: 11 - i };
-            if (i <= 19) return { row: 11 - (i - 10), col: 1 };
-            if (i <= 30) return { row: 1, col: 1 + (i - 20) };
-            return { row: 1 + (i - 30), col: 11 };
-        }
-
-        function crearTableroDOM() {
-            const board = document.getElementById('board');
-            board.querySelectorAll('.cell').forEach(c => c.remove());
-            BOARD.forEach(sq => {
-                const div = document.createElement('div');
-                const esEsquina = [0,10,20,30].includes(sq.i);
-                div.className = `cell ${esEsquina ? 'corner' : ''}`;
-                div.id = `cell-${sq.i}`;
-                const pos = gridPos(sq.i);
-                div.style.gridRow = pos.row;
-                div.style.gridColumn = pos.col;
-                div.onclick = () => abrirModalCell(sq.i);
-                div.innerHTML = `
-                    ${sq.group ? `<div class="color-bar" style="background:${GROUP_COLORS[sq.group]}"></div>` : ''}
-                    ${sq.icon ? `<div class="special-icon">${sq.icon}</div>` : ''}
-                    <div class="name">${sq.name}</div>
-                    <div class="houses" id="houses-${sq.i}"></div>
-                    <div class="pawns" id="pawns-${sq.i}"></div>
-                    ${sq.price ? `<div class="price">$${sq.price}</div>` : ''}
-                    <div class="owner-dot oculto" id="owner-${sq.i}"></div>
-                `;
-                board.appendChild(div);
-            });
-        }
-
-        async function crearSala() {
-            const code = Math.random().toString(36).substring(2, 7).toUpperCase();
-            await db.collection('salas_monopoly').doc(code).set({
-                estado: 'esperando',
-                admin: USUARIO,
-                opciones: { go400: true, freeParking: true },
-                jugadores: [{ nombre: USUARIO, ficha: '🚗', color: COLORS[0], pos: 0, dinero: 1500, carcel: 0 }],
-                props: {},
-                pot: 0,
-                turno: 0,
-                dado: [1, 1],
-                yaTiro: false,
-                subasta: null,
-                trade: null,
-                lastEvent: null
-            });
-            escucharSala(code);
-        }
-
-        async function unirseSala() {
-            const code = document.getElementById('inp-code').value.trim().toUpperCase();
-            if (!code) return;
-            const ref = db.collection('salas_monopoly').doc(code);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                if (!doc.exists) throw new Error('Sala no existe');
-                const d = doc.data();
-                if (!d.jugadores.some(j => j.nombre === USUARIO)) {
-                    const usadas = d.jugadores.map(j => j.ficha);
-                    const libre = TOKENS.find(t => !usadas.includes(t.emoji))?.emoji || '🎲';
-                    d.jugadores.push({
-                        nombre: USUARIO, ficha: libre,
-                        color: COLORS[d.jugadores.length % COLORS.length],
-                        pos: 0, dinero: 1500, carcel: 0
-                    });
-                    tx.update(ref, { jugadores: d.jugadores });
-                }
-            });
-            escucharSala(code);
-        }
-
-        function escucharSala(code) {
-            salaActual = code;
-            document.getElementById('lobby').classList.add('oculto');
-            if (unsub) unsub();
-            unsub = db.collection('salas_monopoly').doc(code).onSnapshot(doc => {
-                if (!doc.exists) return;
-                const newData = doc.data();
-                const prev = estadoActual;
-                estadoActual = newData;
-
-                if (newData.estado === 'esperando') {
-                    renderWaiting(newData);
-                } else {
-                    renderGame(newData, prev);
-                }
-            });
-        }
-
-        function renderWaiting(d) {
-            document.getElementById('waiting').classList.remove('oculto');
-            document.getElementById('game').classList.add('oculto');
-            document.getElementById('w-code').textContent = salaActual;
-
-            const usadas = d.jugadores.filter(j => j.nombre !== USUARIO).map(j => j.ficha);
-            const yo = d.jugadores.find(j => j.nombre === USUARIO);
-            const tg = document.getElementById('tokens-grid');
-            tg.innerHTML = '';
-            TOKENS.forEach(t => {
-                const b = document.createElement('button');
-                b.className = 'token-card';
-                const isMine = yo && yo.ficha === t.emoji;
-                const isTaken = usadas.includes(t.emoji);
-                if (isMine) b.classList.add('selected');
-                if (isTaken) { b.classList.add('taken'); b.disabled = true; }
-                b.innerHTML = `
-                    <span class="tk-emoji">${t.emoji}</span>
-                    <span class="tk-name">${t.name}</span>
-                    <span class="tk-status">${isMine ? '✓ Tu ficha' : isTaken ? 'En uso' : 'Disponible'}</span>
-                `;
-                b.onclick = () => elegirFicha(t.emoji);
-                tg.appendChild(b);
-            });
-
-            const isAdmin = d.admin === USUARIO;
-            document.getElementById('admin-options').classList.toggle('oculto', !isAdmin);
-            document.getElementById('opt-go400').checked = d.opciones.go400;
-            document.getElementById('opt-free-parking').checked = d.opciones.freeParking;
-
-            document.getElementById('w-players').innerHTML = d.jugadores
-                .map(j => `<div class="player-row"><span>${j.ficha} <strong>${j.nombre}</strong></span><span>${j.nombre===d.admin?'👑 Admin':'Listo'}</span></div>`).join('');
-        }
-
-        async function elegirFicha(ficha) {
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                if (d.jugadores.some(j => j.nombre !== USUARIO && j.ficha === ficha)) return;
-                const yo = d.jugadores.find(j => j.nombre === USUARIO);
-                if (yo) yo.ficha = ficha;
-                tx.update(ref, { jugadores: d.jugadores });
-            });
-        }
-
-        async function actualizarOpciones() {
-            await db.collection('salas_monopoly').doc(salaActual).update({
-                opciones: {
-                    go400: document.getElementById('opt-go400').checked,
-                    freeParking: document.getElementById('opt-free-parking').checked
-                }
-            });
-        }
-
-        async function iniciarPartida() {
-            await db.collection('salas_monopoly').doc(salaActual).update({ estado: 'jugando' });
-        }
-
-        function dibujarFichas(d) {
-            BOARD.forEach(sq => {
-                const pEl = document.getElementById(`pawns-${sq.i}`);
-                if (pEl) pEl.innerHTML = '';
-            });
-            d.jugadores.forEach(j => {
-                const pos = visualPos[j.nombre] !== undefined ? visualPos[j.nombre] : j.pos;
-                const cellPawns = document.getElementById(`pawns-${pos}`);
-                if (!cellPawns) return;
-                const span = document.createElement('span');
-                span.className = 'pawn';
-                span.textContent = j.ficha;
-                cellPawns.appendChild(span);
-            });
-        }
-
-        function animarMovimientoJugador(d, jugador, desde, hasta) {
-            return new Promise(resolve => {
-                if (desde === hasta) { resolve(); return; }
-                let actual = desde;
-                const step = () => {
-                    actual = (actual + 1) % 40;
-                    visualPos[jugador.nombre] = actual;
-                    dibujarFichas(d);
-                    if (actual === hasta) resolve();
-                    else setTimeout(step, 175);
-                };
-                setTimeout(step, 140);
-            });
-        }
-
-        function mostrarEventCard(ev) {
-            const box = document.getElementById('event-card-box');
-            const isChest = ev.type === 'chest';
-            box.className = `event-card ${isChest ? 'chest' : 'chance'}`;
-            box.innerHTML = `
-                <div class="ec-badge">${isChest ? 'Arca Comunal' : 'Fortuna'}</div>
-                <div class="ec-icon">${isChest ? '🎁' : '❓'}</div>
-                <div class="ec-text">${ev.text}</div>
-                <div class="ec-player">Jugador: <strong>${ev.player}</strong></div>
-                <button class="${isChest ? 'btn-gold' : 'btn-dark'}" onclick="cerrarEventCard()">Entendido</button>
-            `;
-            document.getElementById('modal-event-card').classList.remove('oculto');
-        }
-        function cerrarEventCard() {
-            document.getElementById('modal-event-card').classList.add('oculto');
-        }
-
-        async function renderGame(d, prev) {
-            document.getElementById('waiting').classList.add('oculto');
-            document.getElementById('game').classList.remove('oculto');
-            if (!document.getElementById('cell-0')) crearTableroDOM();
-
-            document.getElementById('g-code').textContent = salaActual;
-            document.getElementById('pot-box').textContent = `Pozo Parada Libre: $${d.pot}M`;
-
-            if (!rollingAnim) {
-                document.getElementById('die-1').textContent = DIE_FACES[d.dado[0] || 1];
-                document.getElementById('die-2').textContent = DIE_FACES[d.dado[1] || 1];
-            }
-
-            const cur = d.jugadores[d.turno];
-            document.getElementById('turn-banner').textContent = `Turno: ${cur.ficha} ${cur.nombre}`;
-
-            // Propiedades y casas
-            BOARD.forEach(sq => {
-                const ownerDot = document.getElementById(`owner-${sq.i}`);
-                const housesDiv = document.getElementById(`houses-${sq.i}`);
-                const pInfo = d.props[sq.i];
-                if (pInfo && pInfo.owner) {
-                    const ow = d.jugadores.find(j => j.nombre === pInfo.owner);
-                    ownerDot.style.background = ow ? ow.color : '#fff';
-                    ownerDot.classList.remove('oculto');
-                    const h = pInfo.houses || 0;
-                    housesDiv.textContent = h === 5 ? '🏨' : (h > 0 ? '🏠'.repeat(h) : '');
-                } else {
-                    ownerDot.classList.add('oculto');
-                    housesDiv.textContent = '';
-                }
-            });
-
-            // Inicializar posiciones visuales si es primera carga
-            d.jugadores.forEach(j => {
-                if (visualPos[j.nombre] === undefined) visualPos[j.nombre] = j.pos;
-            });
-
-            // Animar si alguien se movió
-            if (prev && !animatingPositions) {
-                const moved = d.jugadores.find(j => {
-                    const oldJ = prev.jugadores.find(x => x.nombre === j.nombre);
-                    return oldJ && oldJ.pos !== j.pos;
-                });
-                if (moved) {
-                    const oldJ = prev.jugadores.find(x => x.nombre === moved.nombre);
-                    const dist = (moved.pos - oldJ.pos + 40) % 40;
-                    animatingPositions = true;
-                    if (dist <= 12) {
-                        await animarMovimientoJugador(d, moved, oldJ.pos, moved.pos);
-                    } else {
-                        visualPos[moved.nombre] = moved.pos;
-                        dibujarFichas(d);
-                    }
-                    animatingPositions = false;
-                } else {
-                    d.jugadores.forEach(j => visualPos[j.nombre] = j.pos);
-                    dibujarFichas(d);
-                }
-            } else if (!animatingPositions) {
-                d.jugadores.forEach(j => visualPos[j.nombre] = j.pos);
-                dibujarFichas(d);
-            }
-
-            // Mostrar tarjeta de Arca Comunal / Fortuna si hay evento nuevo
-            if (d.lastEvent && d.lastEvent.id && d.lastEvent.id !== lastEventIdSeen) {
-                lastEventIdSeen = d.lastEvent.id;
-                mostrarEventCard(d.lastEvent);
-            }
-
-            document.getElementById('players-list').innerHTML = d.jugadores.map((j, idx) => `
-                <div class="player-row ${idx === d.turno ? 'active' : ''}">
-                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${j.color};margin-right:6px;"></span>${j.ficha} <strong>${j.nombre}</strong> ${j.carcel>0?'⛓️':''}</span>
-                    <strong style="color:var(--green);">$${j.dinero}M</strong>
-                </div>
-            `).join('');
-
-            const miTurno = cur.nombre === USUARIO;
-            const sq = BOARD[cur.pos];
-            const sinDueno = (sq.type === 'prop' || sq.type === 'rail' || sq.type === 'util') && !d.props[sq.i];
-
-            document.getElementById('btn-roll').disabled = !miTurno || d.yaTiro || !!d.subasta || rollingAnim;
-            document.getElementById('btn-buy').disabled = !miTurno || !sinDueno || cur.dinero < (sq.price || 0);
-            document.getElementById('btn-auction').disabled = !miTurno || !sinDueno || !!d.subasta;
-            document.getElementById('btn-end').disabled = !miTurno || !d.yaTiro || !!d.subasta;
-
-            // Subasta
-            const ab = document.getElementById('auction-box');
-            if (d.subasta) {
-                ab.classList.remove('oculto');
-                document.getElementById('auction-info').innerHTML =
-                    `<strong>${BOARD[d.subasta.propId].name}</strong><br>Mejor puja: $${d.subasta.bid}M (${d.subasta.bidder || 'Nadie'})`;
-            } else ab.classList.add('oculto');
-
-            // Intercambio
-            const tb = document.getElementById('trade-box');
-            if (d.trade) {
-                tb.classList.remove('oculto');
-                const t = d.trade;
-                const offerNames = t.offerProps.map(i => BOARD[i].name).join(', ') || 'ninguna';
-                const reqNames = t.reqProps.map(i => BOARD[i].name).join(', ') || 'ninguna';
-                let btns = '';
-                if (t.to === USUARIO) {
-                    btns = `<button onclick="responderTrade(true)">Aceptar</button><button class="btn-red" onclick="responderTrade(false)">Rechazar</button>`;
-                } else if (t.from === USUARIO) {
-                    btns = `<button class="btn-red" onclick="responderTrade(false)">Cancelar</button>`;
-                }
-                document.getElementById('trade-info').innerHTML =
-                    `<strong>${t.from}</strong> → <strong>${t.to}</strong><br>Ofrece: $${t.offerCash}M + [${offerNames}]<br>Pide: $${t.reqCash}M + [${reqNames}]<br><div style="margin-top:6px;">${btns}</div>`;
-            } else tb.classList.add('oculto');
-        }
-
-        function cobrarImpuesto(d, jugador, monto) {
-            jugador.dinero -= monto;
-            if (d.opciones.freeParking) d.pot += monto;
-        }
-
-        function calcularAlquiler(sq, propInfo, d) {
-            if (sq.type === 'rail') {
-                const count = BOARD.filter(s => s.type === 'rail' && d.props[s.i]?.owner === propInfo.owner).length;
-                return sq.rent[Math.max(0, count - 1)];
-            }
-            if (sq.type === 'util') {
-                const count = BOARD.filter(s => s.type === 'util' && d.props[s.i]?.owner === propInfo.owner).length;
-                const sum = (d.dado[0] + d.dado[1]) || 7;
-                return sum * (count >= 2 ? 10 : 4);
-            }
-            return sq.rent[Math.min(propInfo.houses || 0, 5)];
-        }
-
-        function aplicarCasilla(d, j) {
-            const sq = BOARD[j.pos];
-            if (sq.type === 'go' && d.opciones.go400) {
-                j.dinero += 200; // +200 de pasar = 400M
-            } else if (sq.type === 'tax') {
-                cobrarImpuesto(d, j, sq.amount);
-            } else if (sq.type === 'freeparking' && d.opciones.freeParking && d.pot > 0) {
-                j.dinero += d.pot;
-                d.pot = 0;
-            } else if (sq.type === 'gotojail') {
-                j.pos = 10; j.carcel = 1;
-            } else if (sq.type === 'chance' || sq.type === 'chest') {
-                const mazo = sq.type === 'chance' ? CHANCE_CARDS : CHEST_CARDS;
-                const card = mazo[Math.floor(Math.random() * mazo.length)];
-                d.lastEvent = { id: Date.now(), type: sq.type, text: card.text, player: j.nombre };
-
-                if (card.action === 'cash') {
-                    if (card.amount < 0) cobrarImpuesto(d, j, Math.abs(card.amount));
-                    else j.dinero += card.amount;
-                } else if (card.action === 'move') {
-                    if (card.to < j.pos || card.to === 0) j.dinero += 200;
-                    j.pos = card.to;
-                    aplicarCasilla(d, j);
-                } else if (card.action === 'nearestRail') {
-                    const rails = [5, 15, 25, 35];
-                    const next = rails.find(r => r > j.pos) ?? 5;
-                    if (next < j.pos) j.dinero += 200;
-                    j.pos = next;
-                    aplicarCasilla(d, j);
-                } else if (card.action === 'nearestUtil') {
-                    const utils = [12, 28];
-                    const next = utils.find(u => u > j.pos) ?? 12;
-                    if (next < j.pos) j.dinero += 200;
-                    j.pos = next;
-                    aplicarCasilla(d, j);
-                } else if (card.action === 'back') {
-                    j.pos = (j.pos - card.steps + 40) % 40;
-                    aplicarCasilla(d, j);
-                } else if (card.action === 'jail') {
-                    j.pos = 10; j.carcel = 1;
-                } else if (card.action === 'repairs') {
-                    let tot = 0;
-                    Object.values(d.props).forEach(p => {
-                        if (p.owner === j.nombre) tot += p.houses === 5 ? card.hotel : (p.houses || 0) * card.house;
-                    });
-                    cobrarImpuesto(d, j, tot);
-                } else if (card.action === 'payEach') {
-                    d.jugadores.forEach(o => { if (o.nombre !== j.nombre) { j.dinero -= card.amount; o.dinero += card.amount; } });
-                } else if (card.action === 'collectEach') {
-                    d.jugadores.forEach(o => { if (o.nombre !== j.nombre) { o.dinero -= card.amount; j.dinero += card.amount; } });
-                }
-            } else if ((sq.type === 'prop' || sq.type === 'rail' || sq.type === 'util') && d.props[sq.i] && d.props[sq.i].owner !== j.nombre) {
-                const pInfo = d.props[sq.i];
-                const rent = calcularAlquiler(sq, pInfo, d);
-                const owner = d.jugadores.find(x => x.nombre === pInfo.owner);
-                j.dinero -= rent;
-                if (owner) owner.dinero += rent;
-            }
-        }
-
-        function animarDadosUI() {
-            return new Promise(resolve => {
-                rollingAnim = true;
-                const d1El = document.getElementById('die-1');
-                const d2El = document.getElementById('die-2');
-                d1El.classList.add('rolling');
-                d2El.classList.add('rolling');
-                let ticks = 0;
-                const iv = setInterval(() => {
-                    d1El.textContent = DIE_FACES[1 + Math.floor(Math.random() * 6)];
-                    d2El.textContent = DIE_FACES[1 + Math.floor(Math.random() * 6)];
-                    ticks++;
-                    if (ticks >= 10) {
-                        clearInterval(iv);
-                        d1El.classList.remove('rolling');
-                        d2El.classList.remove('rolling');
-                        rollingAnim = false;
-                        resolve();
-                    }
-                }, 85);
-            });
-        }
-
-        async function tirarDados() {
-            if (rollingAnim) return;
-            document.getElementById('btn-roll').disabled = true;
-            await animarDadosUI();
-
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                const j = d.jugadores[d.turno];
-                if (j.nombre !== USUARIO || d.yaTiro) return;
-
-                const d1 = 1 + Math.floor(Math.random() * 6);
-                const d2 = 1 + Math.floor(Math.random() * 6);
-                d.dado = [d1, d2];
-                d.yaTiro = true;
-
-                if (j.carcel > 0) {
-                    if (d1 === d2 || j.carcel >= 3) j.carcel = 0;
-                    else { j.carcel++; tx.update(ref, d); return; }
-                }
-
-                const oldPos = j.pos;
-                j.pos = (j.pos + d1 + d2) % 40;
-                if (j.pos < oldPos) j.dinero += 200;
-
-                aplicarCasilla(d, j);
-                tx.update(ref, d);
-            });
-        }
-
-        async function comprarPropiedadActual() {
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                const j = d.jugadores[d.turno];
-                const sq = BOARD[j.pos];
-                if (j.nombre !== USUARIO || d.props[sq.i] || j.dinero < sq.price) return;
-                j.dinero -= sq.price;
-                d.props[sq.i] = { owner: j.nombre, houses: 0 };
-                tx.update(ref, d);
-            });
-        }
-
-        async function terminarTurno() {
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                if (d.jugadores[d.turno].nombre !== USUARIO) return;
-                d.turno = (d.turno + 1) % d.jugadores.length;
-                d.yaTiro = false;
-                tx.update(ref, d);
-            });
-        }
-
-        async function iniciarSubastaActual() {
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                const j = d.jugadores[d.turno];
-                if (j.nombre !== USUARIO || d.props[j.pos]) return;
-                d.subasta = { propId: j.pos, bid: 10, bidder: null };
-                tx.update(ref, d);
-            });
-        }
-
-        async function pujarSubasta() {
-            const monto = parseInt(document.getElementById('inp-bid').value, 10);
-            if (!monto) return;
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                const yo = d.jugadores.find(j => j.nombre === USUARIO);
-                if (!d.subasta || monto <= d.subasta.bid || yo.dinero < monto) return;
-                d.subasta.bid = monto;
-                d.subasta.bidder = USUARIO;
-                tx.update(ref, d);
-            });
-        }
-
-        async function cerrarSubasta() {
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                if (!d.subasta) return;
-                if (d.subasta.bidder) {
-                    const g = d.jugadores.find(j => j.nombre === d.subasta.bidder);
-                    if (g && g.dinero >= d.subasta.bid) {
-                        g.dinero -= d.subasta.bid;
-                        d.props[d.subasta.propId] = { owner: g.nombre, houses: 0 };
-                    }
-                }
-                d.subasta = null;
-                tx.update(ref, d);
-            });
-        }
-
-        async function construirCasa(propId) {
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                const sq = BOARD[propId];
-                const p = d.props[propId];
-                const yo = d.jugadores.find(j => j.nombre === USUARIO);
-                if (!p || p.owner !== USUARIO || sq.type !== 'prop' || (p.houses || 0) >= 5 || yo.dinero < sq.house) return;
-                yo.dinero -= sq.house;
-                p.houses = (p.houses || 0) + 1;
-                tx.update(ref, d);
-            });
-            cerrarModalCell();
-        }
-
-        function abrirModalCell(i) {
-            const sq = BOARD[i];
-            const d = estadoActual;
-            const pInfo = d?.props?.[i];
-            let html = `<h3 style="color:var(--gold); margin-top:0;">${sq.icon ? sq.icon + ' ' : ''}${sq.name}</h3>`;
-            if (sq.type === 'prop') {
-                html += `<div style="height:14px;background:${GROUP_COLORS[sq.group]};border-radius:6px;margin-bottom:10px;"></div>`;
-                html += `<p>Precio de compra: <strong>$${sq.price}M</strong><br>Dueño: <strong>${pInfo?.owner || 'Disponible'}</strong><br>Costo casa/hotel: <strong>$${sq.house}M</strong></p>`;
-                html += `<table class="rent-table">
-                    <tr><td>Alquiler base</td><td>$${sq.rent[0]}M</td></tr>
-                    <tr><td>Con 1 casa</td><td>$${sq.rent[1]}M</td></tr>
-                    <tr><td>Con 2 casas</td><td>$${sq.rent[2]}M</td></tr>
-                    <tr><td>Con 3 casas</td><td>$${sq.rent[3]}M</td></tr>
-                    <tr><td>Con 4 casas</td><td>$${sq.rent[4]}M</td></tr>
-                    <tr><td>Con HOTEL</td><td>$${sq.rent[5]}M</td></tr>
-                </table>`;
-                if (pInfo?.owner === USUARIO && (pInfo.houses || 0) < 5) {
-                    html += `<button class="btn-gold" style="width:100%;" onclick="construirCasa(${i})">Construir ${pInfo.houses===4?'Hotel':'Casa'} ($${sq.house}M)</button>`;
-                }
-            } else if (sq.type === 'rail') {
-                html += `<p>Precio: <strong>$${sq.price}M</strong><br>Dueño: <strong>${pInfo?.owner || 'Disponible'}</strong><br>1 / 2 / 3 / 4 estaciones: $25 / $50 / $100 / $200</p>`;
-            } else if (sq.type === 'util') {
-                html += `<p>Precio: <strong>$${sq.price}M</strong><br>Dueño: <strong>${pInfo?.owner || 'Disponible'}</strong><br>1 servicio: dados x4 · 2 servicios: dados x10</p>`;
-            } else {
-                html += `<p>Casilla especial: <strong>${sq.name}</strong>${sq.amount ? ` (Pago: $${sq.amount}M)` : ''}</p>`;
-            }
-            html += `<div style="text-align:right;margin-top:12px;"><button class="btn-dark" onclick="cerrarModalCell()">Cerrar</button></div>`;
-            document.getElementById('modal-cell-content').innerHTML = html;
-            document.getElementById('modal-cell').classList.remove('oculto');
-        }
-        function cerrarModalCell() { document.getElementById('modal-cell').classList.add('oculto'); }
-
-        function abrirModalIntercambio() {
-            const sel = document.getElementById('tr-target');
-            sel.innerHTML = estadoActual.jugadores
-                .filter(j => j.nombre !== USUARIO)
-                .map(j => `<option value="${j.nombre}">${j.nombre}</option>`).join('');
-            renderPropsTrade();
-            document.getElementById('modal-trade').classList.remove('oculto');
-        }
-        function cerrarModalTrade() { document.getElementById('modal-trade').classList.add('oculto'); }
-        function renderPropsTrade() {
-            const target = document.getElementById('tr-target').value;
-            const myProps = Object.entries(estadoActual.props).filter(([,v]) => v.owner === USUARIO);
-            const tgProps = Object.entries(estadoActual.props).filter(([,v]) => v.owner === target);
-            document.getElementById('tr-offer-props').innerHTML = myProps.map(([k]) =>
-                `<label style="display:block;"><input type="checkbox" class="tr-of" value="${k}"> ${BOARD[k].name}</label>`).join('') || 'Ninguna';
-            document.getElementById('tr-req-props').innerHTML = tgProps.map(([k]) =>
-                `<label style="display:block;"><input type="checkbox" class="tr-rq" value="${k}"> ${BOARD[k].name}</label>`).join('') || 'Ninguna';
-        }
-        async function enviarIntercambio() {
-            const to = document.getElementById('tr-target').value;
-            const offerCash = parseInt(document.getElementById('tr-offer-cash').value || '0', 10);
-            const reqCash = parseInt(document.getElementById('tr-req-cash').value || '0', 10);
-            const offerProps = [...document.querySelectorAll('.tr-of:checked')].map(el => Number(el.value));
-            const reqProps = [...document.querySelectorAll('.tr-rq:checked')].map(el => Number(el.value));
-            await db.collection('salas_monopoly').doc(salaActual).update({
-                trade: { from: USUARIO, to, offerCash, reqCash, offerProps, reqProps }
-            });
-            cerrarModalTrade();
-        }
-        async function responderTrade(aceptar) {
-            const ref = db.collection('salas_monopoly').doc(salaActual);
-            await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                const t = d.trade;
-                if (!t) return;
-                if (aceptar && t.to === USUARIO) {
-                    const a = d.jugadores.find(j => j.nombre === t.from);
-                    const b = d.jugadores.find(j => j.nombre === t.to);
-                    if (a.dinero >= t.offerCash && b.dinero >= t.reqCash) {
-                        a.dinero -= t.offerCash; b.dinero += t.offerCash;
-                        b.dinero -= t.reqCash; a.dinero += t.reqCash;
-                        t.offerProps.forEach(i => { if (d.props[i]) d.props[i].owner = t.to; });
-                        t.reqProps.forEach(i => { if (d.props[i]) d.props[i].owner = t.from; });
-                    }
-                }
-                d.trade = null;
-                tx.update(ref, d);
-            });
-        }
-    </script>
+<header><a href="../index.html">← Volver al arcade</a><span id="yo"></span></header>
+
+<section id="lobby" class="panel">
+  <h1>🦖 Dino UNO</h1>
+  <p><button onclick="crear()">Crear sala</button></p>
+  <input id="codigo" maxlength="5" placeholder="Código"> <button onclick="unirse()">Unirme</button>
+</section>
+
+<section id="espera" class="panel oculto">
+  <h2>Sala <span id="sala"></span></h2>
+  <div id="lista"></div>
+  <p><button id="empezar" onclick="empezar()">Repartir cartas</button></p>
+</section>
+
+<main id="juego" class="oculto">
+  <div id="rivales"></div>
+  <div id="mesa"><div id="aro"></div>
+    <button id="mazo" class="carta dorso" aria-label="Robar carta" onclick="robar()"><b>🐾</b></button>
+    <div id="pozo"></div>
+  </div>
+  <div id="aviso" aria-live="polite"></div>
+  <div id="acciones"></div>
+  <div id="mano"><div class="fila"></div></div>
+</main>
+<div id="modal" class="modal oculto"></div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="../firebase-config.js"></script>
+<script>
+const USUARIO = localStorage.getItem('usuario_actual_sesion');
+if (!USUARIO) location.href = '../index.html';
+const COLOR = {r:['Lava','🌋'], g:['Selva','🌿'], b:['Laguna','💧'], y:['Ámbar','☀️'], w:['','🦕']};
+const SIMBOLO = {S:'⊘', R:'⇄', D:'+2', W:'★', F:'+4'};
+let sala, E, antes, ocupado = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const ref = () => db.collection('salas_uno').doc(sala);
+const fallo = e => alert(e.message || e);
+
+function mazoNuevo() {
+  const m = [];
+  for (const c of 'rgby') {
+    m.push(c + '0');
+    for (const v of '123456789SRD') m.push(c + v, c + v);
+  }
+  for (let i = 0; i < 4; i++) m.push('wW', 'wF');
+  return mezclar(m);
+}
+function mezclar(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function dar(d, i, n) {
+  while (n--) {
+    if (!d.mazo.length) d.mazo = mezclar(d.descarte.splice(0, d.descarte.length - 1));
+    if (d.mazo.length) d.manos[i].push(d.mazo.pop());
+  }
+  d.uno[i] = false;
+}
+const sirve = (c, d, mano) => {
+  if (c === 'wF') return !mano.some(x => x[0] === d.color);
+  return c[0] === 'w' || c[0] === d.color || c[1] === d.descarte.at(-1)[1];
+};
+const sig = (d, pasos = 1) => {
+  const n = d.jugadores.length;
+  return ((d.turno + pasos * d.sentido) % n + n) % n;
+};
+
+// Cada jugada se hace en una transacción para que no choquen dos clics
+async function mover(fn) {
+  if (ocupado) return;
+  ocupado = true;
+  try {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(ref());
+      if (!snap.exists) throw new Error('La sala no existe');
+      const d = snap.data();
+      if (fn(d, d.jugadores.indexOf(USUARIO)) !== false) tx.set(ref(), d);
+    });
+  } catch (e) { fallo(e); }
+  ocupado = false;
+}
+
+async function crear() {
+  try {
+    sala = Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, 'X');
+    await ref().set({estado:'esperando', jugadores:[USUARIO]});
+    escuchar();
+  } catch (e) { fallo(e); }
+}
+async function unirse() {
+  sala = $('codigo').value.trim().toUpperCase();
+  if (!sala) return;
+  let dentro = false;
+  await mover((d, yo) => {
+    dentro = true;
+    if (yo >= 0) return false;
+    dentro = false;
+    if (d.estado !== 'esperando') throw new Error('La partida ya empezó');
+    if (d.jugadores.length >= 8) throw new Error('La sala está llena');
+    d.jugadores.push(USUARIO);
+    dentro = true;
+  });
+  if (dentro) escuchar();
+}
+function empezar() {
+  mover(d => {
+    if (d.jugadores.length < 2) throw new Error('Se necesitan al menos 2 jugadores');
+    Object.assign(d, {estado:'jugando', mazo:mazoNuevo(), manos:{}, uno:{}, turno:0, sentido:1, robada:false, ganador:null, aviso:'¡Que empiece la estampida!'});
+    d.jugadores.forEach((_, i) => { d.manos[i] = []; dar(d, i, 7); });
+    const k = d.mazo.findIndex(c => c[1] >= '0' && c[1] <= '9');
+    d.descarte = d.mazo.splice(k, 1);
+    d.color = d.descarte[0][0];
+  });
+}
+
+function jugar(k, el) {
+  const c = E.manos[E.jugadores.indexOf(USUARIO)][k];
+  if (!el.classList.contains('ok') || ocupado) return;
+  if (c[0] !== 'w') return lanzar(c, c[0], el);
+  modal('<h2>Elige el color</h2><div class="colores">' + [...'rgby'].map(x => `<button class="${x}">${COLOR[x][1]} ${COLOR[x][0]}</button>`).join('') + '</div><button>Cancelar</button>');
+  $('modal').querySelectorAll('button').forEach(b => b.onclick = () => {
+    $('modal').classList.add('oculto');
+    if (b.className) lanzar(c, b.className, el);
+  });
+}
+function lanzar(c, color, el) {
+  volar(el);
+  mover((d, yo) => {
+    const k = d.manos[yo].indexOf(c);
+    if (d.estado !== 'jugando' || d.turno !== yo || k < 0 || !sirve(c, d, d.manos[yo])) return false;
+    d.manos[yo].splice(k, 1);
+    d.descarte.push(c);
+    d.color = color;
+    d.robada = false;
+    d.aviso = `${USUARIO} jugó ${SIMBOLO[c[1]] || c[1]} ${COLOR[color][0]}`;
+    let pasos = 1;
+    if (c[1] === 'R') { d.sentido *= -1; if (d.jugadores.length === 2) pasos = 2; }
+    if (c[1] === 'S') pasos = 2;
+    if (c[1] === 'D' || c[1] === 'F') { dar(d, sig(d), c[1] === 'D' ? 2 : 4); pasos = 2; }
+    if (!d.manos[yo].length) { d.estado = 'fin'; d.ganador = USUARIO; }
+    else d.turno = sig(d, pasos);
+  });
+}
+function volar(el) {
+  const a = el.getBoundingClientRect(), z = $('pozo').getBoundingClientRect(), f = el.cloneNode(true);
+  f.classList.add('vuela');
+  Object.assign(f.style, {left:a.left+'px', top:a.top+'px', translate:'none'});
+  document.body.append(f);
+  el.style.visibility = 'hidden';
+  requestAnimationFrame(() => requestAnimationFrame(() => Object.assign(f.style, {left:z.left+'px', top:z.top+'px', rotate:'355deg'})));
+  setTimeout(() => f.remove(), 450);
+}
+function robar() {
+  mover((d, yo) => {
+    if (d.estado !== 'jugando' || d.turno !== yo || d.robada) return false;
+    dar(d, yo, 1);
+    d.aviso = `${USUARIO} robó una carta`;
+    if (sirve(d.manos[yo].at(-1), d, d.manos[yo])) d.robada = true;
+    else d.turno = sig(d);
+  });
+}
+const pasar = () => mover((d, yo) => {
+  if (d.turno !== yo || !d.robada) return false;
+  d.robada = false; d.turno = sig(d);
+});
+const gritar = () => mover((d, yo) => { d.uno[yo] = true; d.aviso = `🦖 ¡${USUARIO} gritó UNO!`; });
+const pillar = () => mover(d => {
+  const i = d.jugadores.findIndex((n, i) => n !== USUARIO && d.manos[i].length === 1 && !d.uno[i]);
+  if (i < 0) return false;
+  dar(d, i, 2);
+  d.aviso = `¡${d.jugadores[i]} olvidó gritar UNO! Roba 2`;
+});
+
+function carta(c, extra = '', attr = '') {
+  const s = SIMBOLO[c[1]] || c[1];
+  return `<button class="carta ${c[0]} ${extra}" ${attr} aria-label="${s} ${COLOR[c[0]][0]}"><small>${s}</small><b>${s}</b><em>${COLOR[c[0]][1]}</em></button>`;
+}
+function modal(html) { $('modal').innerHTML = html; $('modal').classList.remove('oculto'); }
+
+function pintar() {
+  const d = E, yo = d.jugadores.indexOf(USUARIO), enEspera = d.estado === 'esperando';
+  $('lobby').classList.add('oculto');
+  $('espera').classList.toggle('oculto', !enEspera);
+  $('juego').classList.toggle('oculto', enEspera);
+  $('sala').textContent = sala;
+  $('yo').textContent = `${USUARIO} en la sala ${sala}`;
+  if (enEspera) {
+    $('lista').innerHTML = d.jugadores.map(n => `<p>🦕 ${esc(n)}</p>`).join('');
+    $('empezar').classList.toggle('oculto', yo !== 0);
+    return;
+  }
+  const miTurno = d.estado === 'jugando' && d.turno === yo, mano = d.manos[yo];
+  $('rivales').innerHTML = d.jugadores.map((n, i) => i === yo ? '' :
+    `<div class="rival ${d.turno === i ? 'turno' : ''}">${esc(n)} (${d.manos[i].length})<div class="mini">${'<i></i>'.repeat(Math.min(d.manos[i].length, 10))}</div></div>`).join('');
+  const nueva = !antes || antes.descarte?.length !== d.descarte.length;
+  $('pozo').innerHTML = carta(d.descarte.at(-1), nueva ? 'cae' : '', 'tabindex="-1"');
+  $('mesa').style.setProperty('--c', `var(--${d.color})`);
+  $('aro').classList.toggle('inv', d.sentido < 0);
+  $('mazo').classList.toggle('turno', miTurno && !d.robada);
+  $('aviso').textContent = `${d.aviso}. Color: ${COLOR[d.color][0]} ${COLOR[d.color][1]}. ${miTurno ? '¡Tu turno!' : 'Juega ' + d.jugadores[d.turno]}`;
+
+  const previas = antes?.manos?.[yo]?.length ?? 0;
+  const fila = $('mano').firstElementChild;
+  fila.innerHTML = mano.map((c, k) => {
+    const ok = miTurno && sirve(c, d, mano) && (!d.robada || k === mano.length - 1);
+    return carta(c, `${ok ? 'ok' : ''} ${k >= previas ? 'nueva' : ''}`, `data-k="${k}"`);
+  }).join('');
+  fila.querySelectorAll('.carta').forEach(el => el.onclick = () => jugar(+el.dataset.k, el));
+
+  let b = '';
+  if (miTurno && d.robada) b += '<button onclick="pasar()">Pasar turno</button>';
+  if (d.estado === 'jugando' && mano.length <= 2 && !d.uno[yo]) b += '<button onclick="gritar()">¡UNO!</button>';
+  if (d.jugadores.some((_, i) => i !== yo && d.manos[i].length === 1 && !d.uno[i])) b += '<button onclick="pillar()">¡Te pillé!</button>';
+  $('acciones').innerHTML = b;
+
+  if (d.estado === 'fin') {
+    modal(`<h1>🏆 ¡Ganó ${esc(d.ganador)}!</h1>${yo === 0 ? '<button onclick="empezar()">Jugar otra vez</button>' : '<p>Esperando la revancha…</p>'}`);
+    if (antes?.estado !== 'fin') for (let i = 0; i < 60; i++) {
+      const p = document.createElement('span');
+      p.className = 'confeti';
+      p.textContent = ['🦖','🦕','🥚','🌿','⭐'][i % 5];
+      p.style.cssText = `left:${Math.random()*100}vw;animation-delay:${Math.random()*2}s`;
+      document.body.append(p);
+      setTimeout(() => p.remove(), 5200);
+    }
+  } else if (antes?.estado === 'fin') $('modal').classList.add('oculto');
+}
+
+function escuchar() {
+  ref().onSnapshot(s => {
+    if (!s.exists) return;
+    antes = E; E = s.data();
+    pintar();
+  }, fallo);
+}
+</script>
 </body>
 </html>
