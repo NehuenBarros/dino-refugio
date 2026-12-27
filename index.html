@@ -1,136 +1,94 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Arcade Online - Monopoly 2D & UNO</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #16202a, #243447);
-            color: #ecf0f1;
-            text-align: center;
-            margin: 0;
-            padding: 36px 16px;
-            min-height: 100vh;
-        }
-        h1 { color: #f1c40f; margin-bottom: 8px; letter-spacing: 1px; }
-        .sub { color: #bdc3c7; margin-bottom: 28px; }
-        .session-box {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            background: rgba(255,255,255,0.08);
-            border: 1px solid rgba(241,196,15,0.4);
-            padding: 10px 18px;
-            border-radius: 999px;
-            margin-bottom: 36px;
-            flex-wrap: wrap;
-            justify-content: center;
-        }
-        .session-box input {
-            padding: 7px 12px;
-            border-radius: 8px;
-            border: none;
-            font-weight: bold;
-        }
-        .btn {
-            padding: 8px 14px;
-            border: none;
-            border-radius: 8px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-        .btn-ok { background: #2ecc71; color: #16202a; }
-        .btn-out { background: #e74c3c; color: #fff; }
-        .grid {
-            display: flex;
-            gap: 28px;
-            justify-content: center;
-            flex-wrap: wrap;
-            max-width: 860px;
-            margin: 0 auto;
-        }
-        .card {
-            width: 310px;
-            background: #1f2d3d;
-            border: 3px solid #34495e;
-            border-radius: 16px;
-            padding: 28px 22px;
-            text-decoration: none;
-            color: inherit;
-            transition: transform 0.2s, border-color 0.2s;
-        }
-        .card:hover { transform: translateY(-6px); }
-        .card.monopoly:hover { border-color: #2ecc71; }
-        .card.uno:hover { border-color: #e74c3c; }
-        .icon { font-size: 4rem; margin-bottom: 12px; }
-        .title { font-size: 1.5rem; font-weight: bold; color: #f1c40f; margin-bottom: 10px; }
-        .desc { color: #bdc3c7; font-size: 0.95rem; line-height: 1.45; margin-bottom: 22px; }
-        .cta {
-            display: inline-block;
-            padding: 11px 24px;
-            border-radius: 10px;
-            font-weight: bold;
-            text-transform: uppercase;
-        }
-        .monopoly .cta { background: #2ecc71; color: #16202a; }
-        .uno .cta { background: #e74c3c; color: #fff; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dino Refugio - Arcade Online</title>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Nunito:wght@600;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:28px 16px 90px;font:600 16px Nunito,system-ui,sans-serif;color:#fff3d6;text-align:center;background:linear-gradient(#173b4d,#2f7560 60%,#0d211d) fixed;overflow-x:hidden}
+h1{font:400 clamp(2.8rem,10vw,5.5rem)/1 'Bagel Fat One',cursive;color:#ffd36b;margin:8px;text-shadow:0 6px 0 #6b3d1c,0 14px 24px #0008}
+.sesion{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin:14px 0 34px;padding:10px 18px;border-radius:28px;background:#0006;border:2px solid #ffd36b66}
+input,button{font:900 15px Nunito,sans-serif;border:0;border-radius:14px;padding:11px 18px}
+button{background:#ffc23d;color:#2b1c00;box-shadow:0 4px 0 #8a5a00;cursor:pointer}
+#aviso{display:block;width:100%;color:#ffb4a8}
+.juegos{display:flex;flex-wrap:wrap;justify-content:center;gap:30px}
+.juego{width:320px;padding:18px;border-radius:30px;color:inherit;text-decoration:none;background:#0e2a23e6;border:4px solid var(--c);box-shadow:0 12px 0 #0006;transition:translate .25s,rotate .25s}
+.juego:hover,.juego:focus-visible{translate:0 -10px;rotate:-1deg;box-shadow:0 18px 40px #000a,0 0 28px var(--c);outline:0}
+.juego h2{font:400 2rem 'Bagel Fat One',cursive;margin:14px 0 6px}
+.cta{display:inline-block;margin-top:6px;padding:12px 30px;border-radius:99px;background:var(--c);color:#10241f;font-weight:900}
+.escena{position:relative;height:170px;border-radius:18px;overflow:hidden;display:grid;place-items:center}
+.cartas{background:radial-gradient(#3c8a6d,#153d32)}
+.cartas i{position:absolute;width:76px;height:112px;border:5px solid #fff3d6;border-radius:12px;background:var(--k);box-shadow:0 8px 14px #0007;display:grid;place-items:center;font:400 2rem 'Bagel Fat One',cursive;font-style:normal;transform-origin:50% 140%;rotate:var(--g);transition:rotate .3s}
+.juego:hover .cartas i{rotate:calc(var(--g) * 1.6)}
+.tablero{background:#6b4226}
+.mini{width:145px;height:145px;border-radius:8px;background:repeating-linear-gradient(90deg,#fff1cf 0 22px,#3a2415 22px 24px);display:grid;place-items:center}
+.mini span{width:97px;height:97px;background:#2f7d5f;display:grid;place-items:center;font-size:3rem}
+.dino{position:fixed;bottom:10px;left:-80px;font-size:3.5rem;pointer-events:none;animation:paseo 18s linear infinite}
+.dino span{display:inline-block;scale:-1 1}
+@keyframes paseo{to{translate:calc(100vw + 160px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
-    <h1>Monopoly 2D & UNO Online</h1>
-    <p class="sub">Elige un modo para crear o unirte a una sala</p>
+<h1>Dino Refugio</h1>
+<p>Arma una sala y juega con tus amigos</p>
 
-    <div class="session-box">
-        <span id="lbl-user"></span>
-        <input id="inp-user" type="text" maxlength="15" placeholder="Tu nombre de jugador">
-        <button class="btn btn-ok" id="btn-save" onclick="guardarUsuario()">Entrar</button>
-        <button class="btn btn-out" id="btn-logout" style="display:none;" onclick="salir()">Salir</button>
-    </div>
+<form class="sesion" onsubmit="guardarUsuario();return false">
+    <span id="lbl-user"></span>
+    <input id="inp-user" maxlength="15" placeholder="Tu nombre de jugador" aria-label="Tu nombre de jugador">
+    <button id="btn-save">Entrar</button>
+    <button type="button" id="btn-logout" onclick="salir()">Cambiar nombre</button>
+    <span id="aviso" role="alert"></span>
+</form>
 
-    <div class="grid">
-        <a class="card monopoly" href="monopoly/index.html" onclick="return exigirUsuario()">
-            <div class="icon">🏙️</div>
-            <div class="title">Monopoly 2D</div>
-            <div class="desc">Tablero 2D por turnos, compra de casillas, cobro de alquileres y sincronización de salas.</div>
-            <div class="cta">Abrir Monopoly</div>
-        </a>
-        <a class="card uno" href="uno/index.html" onclick="return exigirUsuario()">
-            <div class="icon">🃏</div>
-            <div class="title">UNO Online</div>
-            <div class="desc">Partidas de cartas con mazo compartido, reversa, +2, salto de turno y estado en vivo.</div>
-            <div class="cta">Abrir UNO</div>
-        </a>
-    </div>
+<nav class="juegos">
+    <a class="juego" style="--c:#57d68d" href="monopoly/index.html" onclick="return exigirUsuario()">
+        <div class="escena tablero"><div class="mini"><span>🎲</span></div></div>
+        <h2>Monopoly 2D</h2>
+        <p>Compra terrenos, cobra alquileres y deja sin un peso al resto.</p>
+        <span class="cta">Jugar Monopoly</span>
+    </a>
+    <a class="juego" style="--c:#ff7a62" href="uno/index.html" onclick="return exigirUsuario()">
+        <div class="escena cartas">
+            <i style="--k:#e8503a;--g:-24deg">+2</i><i style="--k:#2b7fd9;--g:-8deg">7</i>
+            <i style="--k:#2fa35a;--g:8deg">⇄</i><i style="--k:#f4ae1f;--g:24deg">⊘</i>
+        </div>
+        <h2>Dino UNO</h2>
+        <p>De 2 a 8 jugadores. No olvides gritar ¡UNO!</p>
+        <span class="cta">Jugar Dino UNO</span>
+    </a>
+</nav>
+<div class="dino" aria-hidden="true"><span>🦖</span></div>
 
-    <script>
-        const KEY = 'usuario_actual_sesion';
-        function render() {
-            const u = localStorage.getItem(KEY);
-            document.getElementById('lbl-user').textContent = u ? `Jugador: ${u}` : 'Identifícate:';
-            document.getElementById('inp-user').style.display = u ? 'none' : 'inline-block';
-            document.getElementById('btn-save').style.display = u ? 'none' : 'inline-block';
-            document.getElementById('btn-logout').style.display = u ? 'inline-block' : 'none';
-        }
-        function guardarUsuario() {
-            const val = document.getElementById('inp-user').value.trim();
-            if (!val) return;
-            localStorage.setItem(KEY, val);
-            render();
-        }
-        function salir() {
-            localStorage.removeItem(KEY);
-            render();
-        }
-        function exigirUsuario() {
-            if (!localStorage.getItem(KEY)) {
-                alert('Ingresa tu nombre de jugador antes de entrar.');
-                return false;
-            }
-            return true;
-        }
-        render();
-    </script>
+<script>
+const KEY = 'usuario_actual_sesion';
+const $ = id => document.getElementById(id);
+function render() {
+    const u = localStorage.getItem(KEY);
+    $('lbl-user').textContent = u ? `Hola, ${u}` : '¿Cómo te llamas?';
+    $('inp-user').hidden = $('btn-save').hidden = !!u;
+    $('btn-logout').hidden = !u;
+    $('aviso').textContent = '';
+}
+function guardarUsuario() {
+    const val = $('inp-user').value.trim();
+    if (!val) return;
+    localStorage.setItem(KEY, val);
+    render();
+}
+function salir() {
+    localStorage.removeItem(KEY);
+    render();
+}
+function exigirUsuario() {
+    if (localStorage.getItem(KEY)) return true;
+    $('aviso').textContent = 'Escribe tu nombre y presiona Entrar para jugar.';
+    $('inp-user').focus();
+    return false;
+}
+render();
+</script>
 </body>
 </html>
