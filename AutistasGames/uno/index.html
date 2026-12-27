@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UNO Online</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #16202a; color: #ecf0f1; margin: 0; padding: 20px; text-align: center; }
+        .top { display: flex; justify-content: space-between; align-items: center; max-width: 960px; margin: 0 auto 20px; flex-wrap: wrap; gap: 10px; }
+        a { color: #f1c40f; text-decoration: none; font-weight: bold; }
+        .lobby, .mesa { max-width: 960px; margin: 0 auto; background: #1f2d3d; border-radius: 14px; padding: 20px; border: 2px solid #34495e; }
+        input, button { padding: 10px 14px; border-radius: 8px; border: none; font-weight: bold; margin: 4px; }
+        button { cursor: pointer; background: #2ecc71; color: #16202a; }
+        .btn-sec { background: #3498db; color: #fff; }
+        .btn-warn { background: #e74c3c; color: #fff; }
+        .mesa-centro { display: flex; justify-content: center; align-items: center; gap: 30px; margin: 24px 0; flex-wrap: wrap; }
+        .carta {
+            display: inline-flex; flex-direction: column; justify-content: center; align-items: center;
+            width: 74px; height: 108px; border-radius: 10px; font-weight: bold; font-size: 1.3rem;
+            color: #fff; border: 3px solid #fff; cursor: pointer; user-select: none; margin: 5px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+        }
+        .rojo { background: #e74c3c; }
+        .azul { background: #2980b9; }
+        .verde { background: #27ae60; }
+        .amarillo { background: #f1c40f; color: #16202a; }
+        .comodin { background: #2c3e50; }
+        .jugadores { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 16px; }
+        .chip { background: #2c3e50; padding: 8px 14px; border-radius: 999px; border: 2px solid transparent; }
+        .chip.turno { border-color: #f1c40f; }
+        .oculto { display: none; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="../firebase-config.js"></script>
+</head>
+<body>
+    <div class="top">
+        <a href="../index.html">← Volver al selector</a>
+        <div id="info-jugador"></div>
+    </div>
+
+    <div class="lobby" id="lobby">
+        <h2>Salas de UNO</h2>
+        <button onclick="crearSala()">Crear sala nueva</button>
+        <input id="inp-sala" placeholder="Código (ej. A1B2C3)" maxlength="8">
+        <button class="btn-sec" onclick="unirseSala()">Unirse</button>
+    </div>
+
+    <div class="mesa oculto" id="mesa">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div>Sala: <strong id="lbl-sala"></strong> | Color: <strong id="lbl-color"></strong></div>
+            <button id="btn-iniciar" onclick="iniciarPartida()">Iniciar partida</button>
+        </div>
+        <div class="jugadores" id="lista-jugadores"></div>
+        <p id="estado-turno"></p>
+        <div class="mesa-centro">
+            <button class="btn-sec" onclick="robarCarta()">Robar carta</button>
+            <div id="carta-descarte"></div>
+        </div>
+        <h3>Tu mano</h3>
+        <div id="mano-jugador"></div>
+    </div>
+
+    <script>
+        const usuario = localStorage.getItem('usuario_actual_sesion') || 'Invitado';
+        document.getElementById('info-jugador').textContent = `Jugador: ${usuario}`;
+        let salaActual = null;
+        let unsub = null;
+
+        const COLORES = ['rojo', 'azul', 'verde', 'amarillo'];
+        const VALORES = ['0','1','2','3','4','5','6','7','8','9','+2','rev','skip'];
+
+        function crearMazo() {
+            const mazo = [];
+            for (const color of COLORES) {
+                for (const valor of VALORES) {
+                    mazo.push({ color, valor });
+                    if (valor !== '0') mazo.push({ color, valor });
+                }
+            }
+            for (let i = 0; i < 4; i++) {
+                mazo.push({ color: 'comodin', valor: 'wild' });
+                mazo.push({ color: 'comodin', valor: '+4' });
+            }
+            for (let i = mazo.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [mazo[i], mazo[j]] = [mazo[j], mazo[i]];
+            }
+            return mazo;
+        }
+
+        async function crearSala() {
+            const codigo = Math.random().toString(36).substring(2, 8).toUpperCase();
+            await db.collection('salas_uno').doc(codigo).set({
+                estado: 'esperando',
+                jugadores: [{ nombre: usuario, mano: [] }],
+                turno: 0,
+                sentido: 1,
+                mazo: [],
+                descarte: null,
+                colorActual: null
+            });
+            escucharSala(codigo);
+        }
+
+        async function unirseSala() {
+            const codigo = document.getElementById('inp-sala').value.trim().toUpperCase();
+            if (!codigo) return;
+            const ref = db.collection('salas_uno').doc(codigo);
+            await db.runTransaction(async (tx) => {
+                const doc = await tx.get(ref);
+                if (!doc.exists) throw new Error('Sala no existe');
+                const data = doc.data();
+                if (!data.jugadores.some(j => j.nombre === usuario)) {
+                    data.jugadores.push({ nombre: usuario, mano: [] });
+                    tx.update(ref, { jugadores: data.jugadores });
+                }
+            });
+            escucharSala(codigo);
+        }
+
+        function escucharSala(codigo) {
+            salaActual = codigo;
+            document.getElementById('lobby').classList.add('oculto');
+            document.getElementById('mesa').classList.remove('oculto');
+            document.getElementById('lbl-sala').textContent = codigo;
+            if (unsub) unsub();
+            unsub = db.collection('salas_uno').doc(codigo).onSnapshot((doc) => {
+                if (!doc.exists) return;
+                renderMesa(doc.data());
+            });
+        }
+
+        async function iniciarPartida() {
+            const ref = db.collection('salas_uno').doc(salaActual);
+            await db.runTransaction(async (tx) => {
+                const doc = await tx.get(ref);
+                const data = doc.data();
+                const mazo = crearMazo();
+                for (const j of data.jugadores) {
+                    j.mano = mazo.splice(0, 7);
+                }
+                let primera = mazo.pop();
+                while (primera.color === 'comodin') primera = mazo.pop();
+                tx.update(ref, {
+                    estado: 'jugando',
+                    jugadores: data.jugadores,
+                    mazo,
+                    descarte: primera,
+                    colorActual: primera.color,
+                    turno: 0,
+                    sentido: 1
+                });
+            });
+        }
+
+        function esJugable(carta, data) {
+            if (!data.descarte) return false;
+            if (carta.color === 'comodin') return true;
+            return carta.color === data.colorActual || carta.valor === data.descarte.valor;
+        }
+
+        function siguienteTurno(turno, sentido, total, pasos = 1) {
+            return (((turno + sentido * pasos) % total) + total) % total;
+        }
+
+        async function jugarCarta(idx) {
+            const ref = db.collection('salas_uno').doc(salaActual);
+            await db.runTransaction(async (tx) => {
+                const doc = await tx.get(ref);
+                const data = doc.data();
+                const jIdx = data.jugadores.findIndex(j => j.nombre === usuario);
+                if (data.estado !== 'jugando' || data.turno !== jIdx) return;
+                const carta = data.jugadores[jIdx].mano[idx];
+                if (!carta || !esJugable(carta, data)) return;
+
+                data.jugadores[jIdx].mano.splice(idx, 1);
+                data.descarte = carta;
+                let colorElegido = carta.color;
+                if (carta.color === 'comodin') {
+                    colorElegido = prompt('Elige color: rojo, azul, verde, amarillo') || 'rojo';
+                    if (!COLORES.includes(colorElegido)) colorElegido = 'rojo';
+                }
+                data.colorActual = colorElegido;
+
+                let pasos = 1;
+                const total = data.jugadores.length;
+                if (carta.valor === 'rev') {
+                    data.sentido *= -1;
+                    if (total === 2) pasos = 2;
+                }
+                if (carta.valor === 'skip') pasos = 2;
+                if (carta.valor === '+2') {
+                    const sig = siguienteTurno(jIdx, data.sentido, total, 1);
+                    data.jugadores[sig].mano.push(...data.mazo.splice(0, 2));
+                    pasos = 2;
+                }
+                if (carta.valor === '+4') {
+                    const sig = siguienteTurno(jIdx, data.sentido, total, 1);
+                    data.jugadores[sig].mano.push(...data.mazo.splice(0, 4));
+                    pasos = 2;
+                }
+
+                if (data.jugadores[jIdx].mano.length === 0) {
+                    data.estado = 'finalizado';
+                    data.ganador = usuario;
+                } else {
+                    data.turno = siguienteTurno(jIdx, data.sentido, total, pasos);
+                }
+
+                tx.update(ref, data);
+            });
+        }
+
+        async function robarCarta() {
+            const ref = db.collection('salas_uno').doc(salaActual);
+            await db.runTransaction(async (tx) => {
+                const doc = await tx.get(ref);
+                const data = doc.data();
+                const jIdx = data.jugadores.findIndex(j => j.nombre === usuario);
+                if (data.estado !== 'jugando' || data.turno !== jIdx) return;
+                if (data.mazo.length === 0) data.mazo = crearMazo();
+                data.jugadores[jIdx].mano.push(data.mazo.pop());
+                data.turno = siguienteTurno(jIdx, data.sentido, data.jugadores.length, 1);
+                tx.update(ref, data);
+            });
+        }
+
+        function renderMesa(data) {
+            document.getElementById('lbl-color').textContent = data.colorActual || '-';
+            document.getElementById('btn-iniciar').style.display = data.estado === 'esperando' ? 'inline-block' : 'none';
+
+            const contJug = document.getElementById('lista-jugadores');
+            contJug.innerHTML = '';
+            data.jugadores.forEach((j, i) => {
+                const el = document.createElement('div');
+                el.className = `chip ${data.estado === 'jugando' && data.turno === i ? 'turno' : ''}`;
+                el.textContent = `${j.nombre} (${j.mano.length})`;
+                contJug.appendChild(el);
+            });
+
+            const activo = data.jugadores[data.turno];
+            document.getElementById('estado-turno').textContent =
+                data.estado === 'finalizado' ? `Ganador: ${data.ganador}` :
+                data.estado === 'jugando' ? `Turno de: ${activo ? activo.nombre : ''}` : 'Esperando jugadores...';
+
+            const descDiv = document.getElementById('carta-descarte');
+            descDiv.innerHTML = '';
+            if (data.descarte) {
+                const c = document.createElement('div');
+                c.className = `carta ${data.descarte.color}`;
+                c.textContent = data.descarte.valor;
+                descDiv.appendChild(c);
+            }
+
+            const yo = data.jugadores.find(j => j.nombre === usuario);
+            const manoDiv = document.getElementById('mano-jugador');
+            manoDiv.innerHTML = '';
+            if (yo) {
+                yo.mano.forEach((carta, idx) => {
+                    const c = document.createElement('div');
+                    c.className = `carta ${carta.color}`;
+                    c.textContent = carta.valor;
+                    c.onclick = () => jugarCarta(idx);
+                    manoDiv.appendChild(c);
+                });
+            }
+        }
+    </script>
+</body>
+</html>
