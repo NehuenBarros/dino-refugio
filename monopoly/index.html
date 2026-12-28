@@ -1789,19 +1789,44 @@ const NOMBRES_BOT = ['🤖 Rex', '🤖 Trici', '🤖 Ptero'];
 const NIVELES = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil' };
 
 const cajaBots = document.createElement('div');
-cajaBots.innerHTML = '<h3 style="color:var(--gold)">🤖 Bots</h3>' + NOMBRES_BOT.map((n, i) =>
-    `<label style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">${n}
-     <select id="bot-${i}" style="padding:8px;border-radius:8px"><option value="">Sin bot</option>${Object.entries(NIVELES).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`).join('');
+cajaBots.innerHTML = `<style>
+  .sw{display:flex;align-items:center;gap:14px;cursor:pointer;margin:12px 0}
+  .sw input{position:absolute;opacity:0}
+  .sw i{position:relative;flex:none;width:90px;height:46px;border-radius:99px;background:linear-gradient(135deg,#7dffb2,#5b86e5)}
+  .sw i::after{content:'';position:absolute;top:6px;left:7px;width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:5px 7px 12px #0005;transition:left .25s}
+  .sw input:checked+i::after{left:49px}
+  .sw input:focus-visible+i{outline:3px solid #fff;outline-offset:3px}
+  #bot-panel select{padding:8px;border-radius:8px;margin-left:8px}
+  #bot-panel p{margin:8px 0}
+</style>
+<h3 style="color:var(--gold)">🤖 Bots</h3>
+<label class="sw"><input type="checkbox" id="bot-switch" role="switch"><i></i><span id="bot-estado">Desactivados</span></label>
+<div id="bot-panel" class="oculto">
+  <label>¿Cuántos bots?<select id="bot-num"><option value="0">Elige</option><option>1</option><option>2</option><option>3</option></select></label>
+  <div id="bot-filas"></div>
+  <button id="bot-ok" class="btn-gold oculto">Confirmar bots</button>
+</div>`;
 document.getElementById('admin-options').append(cajaBots);
-cajaBots.onchange = async () => {
-    const niveles = NOMBRES_BOT.map((_, i) => document.getElementById(`bot-${i}`).value);
+const $b = id => document.getElementById(id);
+
+function mostrarPanel(activo) {
+    $b('bot-switch').checked = activo;
+    $b('bot-estado').textContent = activo ? 'Activados' : 'Desactivados';
+    $b('bot-panel').classList.toggle('oculto', !activo);
+}
+function crearFilas(n, guardados) {
+    $b('bot-filas').innerHTML = NOMBRES_BOT.slice(0, n).map((nombre, i) =>
+        `<p><label>${nombre}<select>${Object.entries(NIVELES).map(([v, t]) => `<option value="${v}" ${v === (guardados[i] || 'normal') ? 'selected' : ''}>${t}</option>`).join('')}</select></label></p>`).join('');
+}
+const nivelesElegidos = () => [...document.querySelectorAll('#bot-filas select')].map(x => x.value);
+
+async function guardarBots(niveles) {
     const ref = db.collection('salas_monopoly').doc(salaActual);
     await db.runTransaction(async tx => {
         const d = (await tx.get(ref)).data();
         if (d.estado !== 'esperando') return;
         const lista = d.jugadores.filter(j => !j.bot);
         niveles.forEach((nivel, i) => {
-            if (!nivel) return;
             const usadas = lista.map(j => j.ficha);
             const ficha = TOKENS.find(t => !usadas.includes(t.emoji))?.emoji || '🎲';
             lista.push({ nombre: NOMBRES_BOT[i], ficha, bot: true, nivel, pos: 0, dinero: 1500, carcel: 0, bancarrota: false });
@@ -1809,11 +1834,38 @@ cajaBots.onchange = async () => {
         lista.forEach((j, i) => j.color = COLORS[i % COLORS.length]);
         tx.update(ref, { jugadores: lista });
     });
+}
+
+$b('bot-switch').onchange = () => {
+    const activo = $b('bot-switch').checked;
+    mostrarPanel(activo);
+    if (activo) return;
+    $b('bot-num').value = '0';
+    $b('bot-filas').innerHTML = '';
+    $b('bot-ok').classList.add('oculto');
+    guardarBots([]);
 };
+$b('bot-num').onchange = () => {
+    const n = +$b('bot-num').value;
+    crearFilas(n, nivelesElegidos());
+    $b('bot-ok').classList.remove('oculto');
+};
+$b('bot-filas').onchange = () => $b('bot-ok').classList.remove('oculto');
+$b('bot-ok').onclick = async () => {
+    await guardarBots(nivelesElegidos());
+    $b('bot-ok').classList.add('oculto');
+};
+
+let salaConBots = '';
 const esperaOriginal = renderWaiting;
 renderWaiting = function (d) {
     esperaOriginal(d);
-    NOMBRES_BOT.forEach((n, i) => document.getElementById(`bot-${i}`).value = d.jugadores.find(j => j.nombre === n)?.nivel || '');
+    if (salaConBots === salaActual) return;
+    salaConBots = salaActual;
+    const bots = d.jugadores.filter(j => j.bot);
+    mostrarPanel(bots.length > 0);
+    $b('bot-num').value = bots.length;
+    crearFilas(bots.length, bots.map(j => j.nivel));
 };
 
 const delGrupo = sq => BOARD.filter(s => s.group === sq.group);
