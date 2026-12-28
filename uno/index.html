@@ -18,6 +18,7 @@ a{color:var(--hueso)}
 .panel{max-width:420px;margin:8vh auto;padding:24px;text-align:center;background:#0007;border-radius:24px}
 .panel input{width:130px;text-transform:uppercase}
 .oculto{display:none!important}
+select{font:900 15px Nunito,sans-serif;border:0;border-radius:10px;padding:8px}
 header{display:flex;justify-content:space-between;padding:10px 16px}
 #rivales{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:4px}
 .rival{background:#0006;border-radius:14px;padding:8px 14px;text-align:center;border:3px solid transparent}
@@ -72,6 +73,11 @@ header{display:flex;justify-content:space-between;padding:10px 16px}
 <section id="espera" class="panel oculto">
   <h2>Sala <span id="sala"></span></h2>
   <div id="lista"></div>
+  <div id="cfg-bots" class="oculto">
+    <label>¿Cuántos bots? <select id="num-bots"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+    <div id="filas-bots"></div>
+    <button id="ok-bots" class="oculto" onclick="ponerBots()">Confirmar bots</button>
+  </div>
   <p><button id="empezar" onclick="empezar()">Repartir cartas</button></p>
 </section>
 
@@ -194,20 +200,30 @@ function jugar(k, el) {
 function lanzar(c, color, el) {
   volar(el);
   mover((d, yo) => {
-    const k = d.manos[yo].indexOf(c);
-    if (d.estado !== 'jugando' || d.turno !== yo || k < 0 || !sirve(c, d, d.manos[yo])) return false;
-    d.manos[yo].splice(k, 1);
-    d.descarte.push(c);
-    d.color = color;
-    d.robada = false;
-    d.aviso = `${USUARIO} jugó ${SIMBOLO[c[1]] || c[1]} ${COLOR[color][0]}`;
-    let pasos = 1;
-    if (c[1] === 'R') { d.sentido *= -1; if (d.jugadores.length === 2) pasos = 2; }
-    if (c[1] === 'S') pasos = 2;
-    if (c[1] === 'D' || c[1] === 'F') { dar(d, sig(d), c[1] === 'D' ? 2 : 4); pasos = 2; }
-    if (!d.manos[yo].length) { d.estado = 'fin'; d.ganador = USUARIO; }
-    else d.turno = sig(d, pasos);
+    const mano = d.manos?.[yo];
+    if (d.estado !== 'jugando' || d.turno !== yo || !mano.includes(c) || !sirve(c, d, mano)) return false;
+    aplicarJugada(d, yo, c, color);
   });
+}
+function aplicarJugada(d, i, c, color) {
+  const quien = d.jugadores[i];
+  d.manos[i].splice(d.manos[i].indexOf(c), 1);
+  d.descarte.push(c);
+  d.color = color;
+  d.robada = false;
+  d.aviso = `${quien} jugó ${SIMBOLO[c[1]] || c[1]} ${COLOR[color][0]}`;
+  let pasos = 1;
+  if (c[1] === 'R') { d.sentido *= -1; if (d.jugadores.length === 2) pasos = 2; }
+  if (c[1] === 'S') pasos = 2;
+  if (c[1] === 'D' || c[1] === 'F') { dar(d, sig(d), c[1] === 'D' ? 2 : 4); pasos = 2; }
+  if (!d.manos[i].length) { d.estado = 'fin'; d.ganador = quien; }
+  else d.turno = sig(d, pasos);
+}
+function aplicarRobo(d, i) {
+  dar(d, i, 1);
+  d.aviso = `${d.jugadores[i]} robó una carta`;
+  if (sirve(d.manos[i].at(-1), d, d.manos[i])) d.robada = true;
+  else d.turno = sig(d);
 }
 function volar(el) {
   const a = el.getBoundingClientRect(), z = $('pozo').getBoundingClientRect(), f = el.cloneNode(true);
@@ -221,10 +237,7 @@ function volar(el) {
 function robar() {
   mover((d, yo) => {
     if (d.estado !== 'jugando' || d.turno !== yo || d.robada) return false;
-    dar(d, yo, 1);
-    d.aviso = `${USUARIO} robó una carta`;
-    if (sirve(d.manos[yo].at(-1), d, d.manos[yo])) d.robada = true;
-    else d.turno = sig(d);
+    aplicarRobo(d, yo);
   });
 }
 const pasar = () => mover((d, yo) => {
@@ -253,7 +266,8 @@ function pintar() {
   $('sala').textContent = sala;
   $('yo').textContent = `${USUARIO} en la sala ${sala}`;
   if (enEspera) {
-    $('lista').innerHTML = d.jugadores.map(n => `<p>🦕 ${esc(n)}</p>`).join('');
+    $('lista').innerHTML = d.jugadores.map(n => `<p>${d.bots?.[n] ? '' : '🦕 '}${esc(n)}${d.bots?.[n] ? ` (${NIVELES[d.bots[n]]})` : ''}</p>`).join('');
+    $('cfg-bots').classList.toggle('oculto', yo !== 0);
     $('empezar').classList.toggle('oculto', yo !== 0);
     return;
   }
@@ -294,10 +308,94 @@ function pintar() {
   } else if (antes?.estado === 'fin') $('modal').classList.add('oculto');
 }
 
+// Bots: los mueve el navegador de quien creó la sala
+const BOTS = ['🤖 Rex', '🤖 Trici', '🤖 Ptero'];
+const NIVELES = {facil:'Fácil', normal:'Normal', dificil:'Difícil'};
+
+$('num-bots').onchange = () => {
+  const n = +$('num-bots').value;
+  $('filas-bots').innerHTML = BOTS.slice(0, n).map((b, i) =>
+    `<p><label>${b} <select id="nivel-${i}">${Object.entries(NIVELES).map(([v, t]) => `<option value="${v}" ${v === (E.bots?.[b] || 'normal') ? 'selected' : ''}>${t}</option>`).join('')}</select></label></p>`).join('');
+  $('ok-bots').classList.remove('oculto');
+};
+function ponerBots() {
+  const niveles = [...$('filas-bots').querySelectorAll('select')].map(x => x.value);
+  mover(d => {
+    if (d.estado !== 'esperando') return false;
+    const personas = d.jugadores.filter(n => !d.bots?.[n]);
+    if (personas.length + niveles.length > 8) throw new Error('La sala admite 8 jugadores');
+    d.bots = {};
+    niveles.forEach((v, i) => d.bots[BOTS[i]] = v);
+    d.jugadores = personas.concat(Object.keys(d.bots));
+  });
+  $('ok-bots').classList.add('oculto');
+}
+
+function elegirColor(mano) {
+  return [...'rgby'].sort((a, b) => mano.filter(c => c[0] === b).length - mano.filter(c => c[0] === a).length)[0];
+}
+// Hace una sola acción. Devuelve false si ningún bot tiene algo que hacer.
+function botActuar(d, quieto) {
+  // Pillar a quien olvidó gritar, dando tiempo para reaccionar
+  const olvido = d.jugadores.findIndex((n, i) => d.manos[i].length === 1 && !d.uno[i]);
+  if (olvido >= 0) {
+    const cazador = d.jugadores.find((n, i) => i !== olvido &&
+      (d.bots[n] === 'dificil' && quieto >= 4000 || d.bots[n] === 'normal' && quieto >= 8000));
+    if (cazador) {
+      dar(d, olvido, 2);
+      d.aviso = `${cazador} pilló a ${d.jugadores[olvido]}: roba 2`;
+      return true;
+    }
+  }
+  const i = d.turno, nivel = d.bots[d.jugadores[i]];
+  if (!nivel) return false;
+  const mano = d.manos[i];
+  const jugables = (d.robada ? mano.slice(-1) : mano).filter(c => sirve(c, d, mano));
+  if (!jugables.length) {
+    if (d.robada) { d.robada = false; d.turno = sig(d); }
+    else aplicarRobo(d, i);
+    return true;
+  }
+  let c = jugables[Math.floor(Math.random() * jugables.length)];
+  if (nivel !== 'facil') {
+    const peligro = d.manos[sig(d)].length <= (nivel === 'dificil' ? 3 : 2);
+    const valor = x =>
+      (x[0] === 'w' ? (peligro && x[1] === 'F' ? 50 : -20) : 0) +
+      ('SRDF'.includes(x[1]) ? (peligro ? 30 : 4) : 0) +
+      (nivel === 'dificil' ? mano.filter(y => y[0] === x[0]).length * 3 : 0);
+    c = [...jugables].sort((a, b) => valor(b) - valor(a))[0];
+  }
+  const color = c[0] !== 'w' ? c[0] : nivel === 'facil' ? 'rgby'[Math.floor(Math.random() * 4)] : elegirColor(mano);
+  aplicarJugada(d, i, c, color);
+  if (d.manos[i].length === 1 && Math.random() < {facil:.5, normal:.8, dificil:1}[nivel]) {
+    d.uno[i] = true;
+    d.aviso += '. ¡UNO!';
+  }
+  return true;
+}
+
+let foto = '', cambio = Date.now(), botOcupado = false;
+setInterval(async () => {
+  if (!E) return;
+  const actual = JSON.stringify(E);
+  if (actual !== foto) { foto = actual; cambio = Date.now(); }
+  const quieto = Date.now() - cambio;
+  if (botOcupado || quieto < 1800 || E.estado !== 'jugando' || E.jugadores[0] !== USUARIO || !E.bots) return;
+  botOcupado = true;
+  try {
+    await db.runTransaction(async tx => {
+      const d = (await tx.get(ref())).data();
+      if (d.estado === 'jugando' && botActuar(d, quieto)) tx.set(ref(), d);
+    });
+  } catch (e) { console.error('Bot:', e); }
+  botOcupado = false;
+}, 600);
+
 function escuchar() {
   ref().onSnapshot(s => {
     if (!s.exists) return;
     antes = E; E = s.data();
+    if (!antes && E.bots) $('num-bots').value = Object.keys(E.bots).length;
     pintar();
   }, fallo);
 }
