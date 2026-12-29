@@ -490,10 +490,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
             <div id="auction-box" class="card-box oculto">
                 <h3>🔨 Subasta en curso</h3>
                 <div id="auction-info"></div>
+                <div id="auction-timer" style="font-size:1.6rem;font-weight:900;color:var(--gold)"></div>
                 <div style="margin-top:8px; display:flex; gap:4px; flex-wrap:wrap;">
                     <input type="number" id="inp-bid" placeholder="Monto" style="width:100px;">
                     <button class="btn-gold" onclick="pujarSubasta()">Pujar</button>
-                    <button class="btn-red" onclick="cerrarSubasta()">Cerrar</button>
                 </div>
             </div>
 
@@ -694,91 +694,84 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
 
         // Aplicar pago: primero descuenta dinero, luego hipoteca automáticamente si es necesario
         function aplicarPago(jugador, monto, d, acreedorNombre) {
-            // 1. Pagar con dinero en efectivo
-            let restante = monto;
-            if (jugador.dinero >= restante) {
-                jugador.dinero -= restante;
-                if (acreedorNombre) {
-                    const acreedor = d.jugadores.find(j => j.nombre === acreedorNombre);
-                    if (acreedor) acreedor.dinero += monto;
-                } else if (d.opciones && d.opciones.freeParking) {
-                    d.pot = (d.pot || 0) + monto;
+            const mias = Object.entries(d.props || {}).filter(([, p]) => p.owner === jugador.nombre);
+            const venderUna = (i, p) => { p.houses--; jugador.dinero += Math.floor(BOARD[i].house / 2); };
+            const total = jugador.dinero + mias.reduce((t, [i, p]) =>
+                t + (p.houses || 0) * Math.floor((BOARD[i].house || 0) / 2) + (p.mortgaged ? 0 : valorHipoteca(BOARD[i])), 0);
+            // No alcanza: quiebra (las casas se venden y las propiedades no se hipotecan)
+            if (total < monto) return false;
+            while (jugador.dinero < monto) {
+                const libre = mias.filter(([i, p]) => !p.mortgaged && !hayCasas(d, i))
+                    .sort((a, b) => BOARD[a[0]].price - BOARD[b[0]].price)[0];
+                if (libre) {
+                    libre[1].mortgaged = true;
+                    jugador.dinero += valorHipoteca(BOARD[libre[0]]);
+                } else {
+                    venderUna(...mias.filter(([, p]) => p.houses > 0).sort((a, b) => b[1].houses - a[1].houses)[0]);
                 }
-                return true; // Pagó completo
             }
-
-            // 2. Usar todo el dinero en efectivo
-            const efectivoUsado = jugador.dinero;
-            jugador.dinero = 0;
-            restante -= efectivoUsado;
-
-            // 3. Hipotecar propiedades automáticamente hasta cubrir la deuda
-            const misProps = Object.entries(d.props || {}).filter(([idx, p]) => p.owner === jugador.nombre);
-            // Priorizar hipotecar las de menor valor primero (estrategia conservadora)
-            misProps.sort((a, b) => {
-                const valA = valorHipoteca(BOARD[a[0]]);
-                const valB = valorHipoteca(BOARD[b[0]]);
-                return valA - valB;
-            });
-
-            for (const [idx, p] of misProps) {
-                if (restante <= 0) break;
-                if (p.mortgaged) continue;
-                const sq = BOARD[idx];
-                // No se puede hipotecar si tiene casas (regla oficial)
-                if ((p.houses || 0) > 0) continue;
-
-                const valor = valorHipoteca(sq);
-                p.mortgaged = true;
-                jugador.dinero += valor;
-                restante -= valor;
-            }
-
-            // 4. Descontar la deuda y pagar al acreedor
-            const pagado = Math.min(monto, efectivoUsado + jugador.dinero);
-            jugador.dinero -= pagado - efectivoUsado;
-            if (acreedorNombre) {
-                const acreedor = d.jugadores.find(j => j.nombre === acreedorNombre);
-                if (acreedor) acreedor.dinero += pagado;
-            } else if (d.opciones && d.opciones.freeParking) {
-                d.pot = (d.pot || 0) + pagado;
-            }
-
-            // 5. Si aún queda deuda → BANCARROTA
-            if (restante > 0) {
-                return false; // No pudo pagar → bancarrota
-            }
+            jugador.dinero -= monto;
+            const acreedor = d.jugadores.find(j => j.nombre === acreedorNombre);
+            if (acreedor) acreedor.dinero += monto;
+            else if (!acreedorNombre && d.opciones?.freeParking) d.pot = (d.pot || 0) + monto;
             return true;
         }
 
         // Declarar bancarrota a un jugador
         function declararBancarrota(jugador, d, acreedorNombre) {
+            const acreedor = d.jugadores.find(j => j.nombre === acreedorNombre && !j.bancarrota && j !== jugador);
+            Object.entries(d.props || {}).forEach(([i, p]) => {
+                if (p.owner !== jugador.nombre) return;
+                // Las casas se venden solas y ese dinero va a la deuda
+                jugador.dinero += (p.houses || 0) * Math.floor((BOARD[i].house || 0) / 2);
+                p.houses = 0;
+                if (!acreedor) { delete d.props[i]; return; }
+                p.owner = acreedor.nombre;
+                if (p.mortgaged) p.pendiente = acreedor.nombre;
+                else delete p.pendiente;
+            });
+            if (acreedor) acreedor.dinero += Math.max(0, jugador.dinero);
             jugador.bancarrota = true;
             jugador.dinero = 0;
-
-            // Transferir propiedades al acreedor (si es alquiler) o al banco (si es impuesto/carta)
-            if (acreedorNombre && acreedorNombre !== 'BANCO') {
-                const acreedor = d.jugadores.find(j => j.nombre === acreedorNombre);
-                if (acreedor) {
-                    Object.entries(d.props || {}).forEach(([idx, p]) => {
-                        if (p.owner === jugador.nombre) {
-                            p.owner = acreedorNombre;
-                            // Las propiedades hipotecadas se transfieren hipotecadas
-                            // El nuevo dueño deberá pagar el 10% para levantarla
-                        }
-                    });
-                }
-            } else {
-                // Devolver al banco (limpiar)
-                Object.entries(d.props || {}).forEach(([idx, p]) => {
-                    if (p.owner === jugador.nombre) {
-                        delete d.props[idx];
-                    }
-                });
-            }
-
-            // Mover al jugador a la cárcel (simbólico)
             jugador.pos = 10;
+        }
+        // Hipoteca heredada: levantarla, o mantenerla pagando la mitad
+        function resolverHipoteca(d, j, i, levantar) {
+            const p = d.props?.[i];
+            if (!p || p.owner !== j.nombre || p.pendiente !== j.nombre) return false;
+            const costo = costoLevantarHipoteca(BOARD[i]);
+            if (levantar) {
+                if (j.dinero < costo) return false;
+                j.dinero -= costo;
+                p.mortgaged = false;
+            } else if (!aplicarPago(j, Math.ceil(costo / 2), d, null)) j.dinero = 0;
+            delete p.pendiente;
+            return true;
+        }
+        async function elegirHipoteca(i, levantar) {
+            const ref = db.collection('salas_monopoly').doc(salaActual);
+            await db.runTransaction(async tx => {
+                const d = (await tx.get(ref)).data();
+                const yo = d.jugadores.find(j => j.nombre === USUARIO);
+                if (yo && resolverHipoteca(d, yo, i, levantar)) tx.update(ref, d);
+            });
+        }
+        function mostrarPendiente(d) {
+            let m = document.getElementById('modal-pendiente');
+            if (!m) {
+                m = document.createElement('div');
+                m.id = 'modal-pendiente';
+                m.style.cssText = 'position:fixed;inset:0;z-index:150;display:grid;place-items:center;background:#000b';
+                document.body.append(m);
+            }
+            const yo = d.jugadores.find(j => j.nombre === USUARIO);
+            const i = Object.keys(d.props || {}).find(k => d.props[k].pendiente === USUARIO && d.props[k].owner === USUARIO);
+            m.classList.toggle('oculto', i === undefined || !yo || d.estado !== 'jugando');
+            if (i === undefined || !yo) return;
+            const costo = costoLevantarHipoteca(BOARD[i]);
+            m.innerHTML = `<div class="modal" style="text-align:center"><h3>Recibiste ${BOARD[i].name} hipotecada</h3>
+                <button class="btn-gold" onclick="elegirHipoteca(${i}, true)" ${yo.dinero < costo ? 'disabled' : ''}>Levantar hipoteca $${costo}M</button>
+                <button class="btn-dark" onclick="elegirHipoteca(${i}, false)">Mantener hipotecada $${Math.ceil(costo / 2)}M</button></div>`;
         }
 
         // Verificar si la partida terminó (solo 1 jugador no bancarroto)
@@ -1128,9 +1121,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
             document.getElementById('btn-auction').disabled = !miTurno || !d.yaTiro || !sinDueno || !!d.subasta;
             document.getElementById('btn-end').disabled = !miTurno || !d.yaTiro || !!d.subasta;
 
-            const firma = d.subasta ? `${d.subasta.propId}-${d.subasta.bid}-${d.subasta.bidder}` : '';
-            if (firma !== firmaPuja) { firmaPuja = firma; horaPuja = Date.now(); }
-            document.querySelector('#auction-box .btn-red').disabled = !miTurno;
+            mostrarPendiente(d);
 
             const ab = document.getElementById('auction-box');
             if (d.subasta) {
@@ -1387,42 +1378,72 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
             });
         }
 
-        async function cerrarSubasta() {
-            const faltan = Math.ceil((10000 - (Date.now() - horaPuja)) / 1000);
-            if (faltan > 0) { alert(`Espera ${faltan} s para que los demás puedan pujar.`); return; }
+        const firmaDe = x => x ? `${x.propId}-${x.bid}-${x.bidder}` : '';
+        async function cerrarSubasta(firma) {
             const ref = db.collection('salas_monopoly').doc(salaActual);
             await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                if (!d.subasta || d.jugadores[d.turno].nombre !== USUARIO) return;
-                if (d.subasta.bidder) {
-                    const g = d.jugadores.find(j => j.nombre === d.subasta.bidder);
-                    if (g && g.dinero >= d.subasta.bid) {
-                        g.dinero -= d.subasta.bid;
-                        if (!d.props) d.props = {};
-                        d.props[d.subasta.propId] = { owner: g.nombre, houses: 0, mortgaged: false };
-                    }
+                const d = (await tx.get(ref)).data();
+                if (firmaDe(d.subasta) !== firma) return; // hubo otra puja
+                const g = d.jugadores.find(j => j.nombre === d.subasta.bidder);
+                if (g && !g.bancarrota && g.dinero >= d.subasta.bid) {
+                    g.dinero -= d.subasta.bid;
+                    (d.props ||= {})[d.subasta.propId] = { owner: g.nombre, houses: 0, mortgaged: false };
                 }
                 d.subasta = null;
                 tx.update(ref, d);
             });
         }
+        let cerrando = false;
+        setInterval(async () => {
+            const firma = firmaDe(estadoActual?.subasta);
+            if (firma !== firmaPuja) { firmaPuja = firma; horaPuja = Date.now(); }
+            if (!firma) return;
+            const quedan = Math.max(0, Math.ceil((10000 - (Date.now() - horaPuja)) / 1000));
+            document.getElementById('auction-timer').textContent = `⏳ ${quedan} s`;
+            if (quedan || cerrando) return;
+            cerrando = true;
+            try { await cerrarSubasta(firma); } catch (e) { console.error(e); }
+            cerrando = false;
+        }, 250);
 
-        async function construirCasa(propId) {
+        const grupo = i => BOARD.filter(x => x.group && x.group === BOARD[i].group);
+        const hayCasas = (d, i) => grupo(i).some(x => d.props?.[x.i]?.houses > 0);
+        function puedeConstruir(d, j, i) {
+            const p = d.props?.[i];
+            return !!p && BOARD[i].type === 'prop' && (p.houses || 0) < 5 && j.dinero >= BOARD[i].house &&
+                grupo(i).every(x => d.props[x.i]?.owner === j.nombre && !d.props[x.i].mortgaged);
+        }
+        function botonesObra(d, i, desdeGestion) {
+            const p = d.props?.[i], yo = d.jugadores.find(j => j.nombre === USUARIO), sq = BOARD[i];
+            if (!p || p.owner !== USUARIO || sq.type !== 'prop' || !yo || yo.bancarrota) return '';
+            if (!grupo(i).every(x => d.props[x.i]?.owner === USUARIO)) return '<small>Completa el color para construir</small>';
+            let html = '';
+            if ((p.houses || 0) < 5) html += `<button class="btn-gold mi-btn" onclick="construirCasa(${i}, ${desdeGestion})" ${puedeConstruir(d, yo, i) ? '' : 'disabled'}>Comprar ${p.houses === 4 ? 'hotel' : 'casa'} $${sq.house}M</button>`;
+            if (p.houses > 0) html += `<button class="btn-dark mi-btn" onclick="venderCasa(${i}, ${desdeGestion})">Vender +$${Math.floor(sq.house / 2)}M</button>`;
+            return html;
+        }
+        async function cambiarCasas(propId, delta, desdeGestion) {
             const ref = db.collection('salas_monopoly').doc(salaActual);
             await db.runTransaction(async tx => {
-                const doc = await tx.get(ref);
-                const d = doc.data();
-                const sq = BOARD[propId];
-                const p = d.props ? d.props[propId] : null;
+                const d = (await tx.get(ref)).data();
                 const yo = d.jugadores.find(j => j.nombre === USUARIO);
-                if (!p || p.owner !== USUARIO || sq.type !== 'prop' || (p.houses || 0) >= 5 || yo.dinero < sq.house || p.mortgaged) return;
-                yo.dinero -= sq.house;
-                p.houses = (p.houses || 0) + 1;
+                const p = d.props?.[propId];
+                if (!yo || yo.bancarrota || p?.owner !== USUARIO) return;
+                if (delta > 0) {
+                    if (!puedeConstruir(d, yo, propId)) return;
+                    yo.dinero -= BOARD[propId].house;
+                } else {
+                    if (!(p.houses > 0)) return;
+                    yo.dinero += Math.floor(BOARD[propId].house / 2);
+                }
+                p.houses = (p.houses || 0) + delta;
                 tx.update(ref, d);
             });
             cerrarModalCell();
+            if (desdeGestion) setTimeout(abrirModalGestion, 400);
         }
+        const construirCasa = (i, g) => cambiarCasas(i, 1, g);
+        const venderCasa = (i, g) => cambiarCasas(i, -1, g);
 
         // =====================================================
         //  MODAL DE GESTIÓN DE PROPIEDADES (HIPOTECAR / LEVANTAR)
@@ -1467,8 +1488,9 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                             ? `<button class="btn-gold mi-btn" onclick="levantarHipoteca(${idx})" ${yo.dinero < costoLev ? 'disabled' : ''}>Levantar $${costoLev}M</button>`
                             : casas === 0
                                 ? `<button class="btn-red mi-btn" onclick="hipotecarPropiedad(${idx})">Hipotecar +$${valorHip}M</button>`
-                                : `<button class="btn-dark mi-btn" disabled>Vender casas</button>`
+                                : ''
                         }
+                        ${botonesObra(d, idx, true)}
                     </div>`;
                 });
                 html += `</div>`;
@@ -1490,7 +1512,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                 const d = doc.data();
                 const p = d.props ? d.props[propId] : null;
                 const yo = d.jugadores.find(j => j.nombre === USUARIO);
-                if (!p || p.owner !== USUARIO || p.mortgaged || (p.houses || 0) > 0) return;
+                if (!p || p.owner !== USUARIO || p.mortgaged || hayCasas(d, propId)) return;
 
                 const sq = BOARD[propId];
                 const valor = valorHipoteca(sq);
@@ -1645,9 +1667,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                     <tr><td>Con 4 casas</td><td>$${sq.rent[4]}M</td></tr>
                     <tr><td>Con HOTEL</td><td>$${sq.rent[5]}M</td></tr>
                 </table>`;
-                if (pInfo?.owner === USUARIO && (pInfo.houses || 0) < 5 && !pInfo.mortgaged) {
-                    html += `<button class="btn-gold" style="width:100%;" onclick="construirCasa(${i})">Construir ${pInfo.houses===4?'Hotel':'Casa'} ($${sq.house}M)</button>`;
-                }
+                html += botonesObra(d, i, false);
             } else if (sq.type === 'rail') {
                 html += `<p>Precio: <strong>$${sq.price}M</strong><br>Dueño: <strong>${pInfo?.owner || 'Disponible'}</strong><br>1 / 2 / 3 / 4 estaciones: $25 / $50 / $100 / $200</p>`;
                 if (pInfo) {
@@ -1710,7 +1730,9 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
                 if (aceptar && t.to === USUARIO) {
                     const a = d.jugadores.find(j => j.nombre === t.from);
                     const b = d.jugadores.find(j => j.nombre === t.to);
-                    if (a && b && a.dinero >= t.offerCash && b.dinero >= t.reqCash) {
+                    if ([...t.offerProps, ...t.reqProps].some(i => hayCasas(d, i))) {
+                        setTimeout(() => alert('Primero hay que vender las casas de ese color.'));
+                    } else if (a && b && a.dinero >= t.offerCash && b.dinero >= t.reqCash) {
                         a.dinero -= t.offerCash; b.dinero += t.offerCash;
                         b.dinero -= t.reqCash; a.dinero += t.reqCash;
                         t.offerProps.forEach(i => { if (d.props && d.props[i]) d.props[i].owner = t.to; });
@@ -1874,7 +1896,7 @@ const completa = (d, j, sq) => delGrupo(sq).every(s => s.i === sq.i || d.props?.
 
 function botTrato(d, b) {
     const t = d.trade, a = d.jugadores.find(j => j.nombre === t.from);
-    const validas = a && !a.bancarrota && a.dinero >= t.offerCash && b.dinero >= t.reqCash &&
+    const validas = a && !a.bancarrota && ![...t.offerProps, ...t.reqProps].some(i => hayCasas(d, i)) && a.dinero >= t.offerCash && b.dinero >= t.reqCash &&
         t.offerProps.every(i => d.props?.[i]?.owner === t.from) && t.reqProps.every(i => d.props?.[i]?.owner === b.nombre);
     const valor = (ids, para) => ids.reduce((s, i) => s + BOARD[i].price * (b.nivel === 'dificil' && completa(d, para, BOARD[i]) ? 2.5 : 1), 0);
     const exige = { facil: 0.9, normal: 1.2, dificil: 1.4 }[b.nivel];
@@ -1887,12 +1909,41 @@ function botTrato(d, b) {
     d.trade = null;
 }
 
+// Busca la propiedad que acerca al bot a completar un color y hace una oferta en dinero
+function botOferta(d, b) {
+    const reserva = { facil: 100, normal: 150, dificil: 50 }[b.nivel];
+    const cuantas = (grupoSq, nombre) => grupoSq.filter(x => d.props?.[x.i]?.owner === nombre).length;
+    const opciones = BOARD.filter(sq => {
+        const dueno = d.props?.[sq.i]?.owner;
+        if (sq.type !== 'prop' || !dueno || dueno === b.nombre || hayCasas(d, sq.i)) return false;
+        const g = delGrupo(sq);
+        return cuantas(g, b.nombre) > 0 && cuantas(g, b.nombre) >= cuantas(g, dueno);
+    }).sort((x, y) => completa(d, b, y) - completa(d, b, x));
+    for (const sq of opciones) {
+        const dueno = d.jugadores.find(j => j.nombre === d.props[sq.i].owner);
+        if (!dueno || dueno.bancarrota) continue;
+        // A otro bot se le ofrece lo que exige; a una persona, una prima según el nivel
+        const factor = dueno.bot
+            ? { facil: 0.9, normal: 1.2, dificil: completa(d, b, sq) ? 3.5 : 1.4 }[dueno.nivel]
+            : { facil: 1.3, normal: 1.7, dificil: 2.2 }[b.nivel];
+        const oferta = Math.ceil(sq.price * factor);
+        if (b.dinero - oferta < reserva) continue;
+        d.trade = { from: b.nombre, to: dueno.nombre, offerCash: oferta, reqCash: 0, offerProps: [], reqProps: [sq.i] };
+        return true;
+    }
+    return false;
+}
+
 // Hace UNA jugada sobre d. Devuelve false si ningún bot tiene algo que hacer.
 function botActuar(d, quieto) {
     const vivos = d.jugadores.filter(j => j.bot && !j.bancarrota);
     const destino = d.trade && vivos.find(j => j.nombre === d.trade.to);
     if (destino) { botTrato(d, destino); return true; }
 
+    for (const b of vivos) {
+        const i = Object.keys(d.props || {}).find(k => d.props[k].pendiente === b.nombre && d.props[k].owner === b.nombre);
+        if (i !== undefined) return resolverHipoteca(d, b, i, b.dinero - costoLevantarHipoteca(BOARD[i]) >= 300);
+    }
     const turno = d.jugadores[d.turno];
     if (d.subasta) {
         const sq = BOARD[d.subasta.propId], puja = d.subasta.bid + 10;
@@ -1901,17 +1952,16 @@ function botActuar(d, quieto) {
             return d.subasta.bidder !== b.nombre && puja <= sq.price * factor && b.dinero >= puja;
         });
         if (postor) { d.subasta.bid = puja; d.subasta.bidder = postor.nombre; return true; }
-        if (!turno.bot || quieto < 10000) return false;
-        const g = d.jugadores.find(j => j.nombre === d.subasta.bidder);
-        if (g && !g.bancarrota && g.dinero >= d.subasta.bid) {
-            g.dinero -= d.subasta.bid;
-            (d.props ||= {})[d.subasta.propId] = { owner: g.nombre, houses: 0, mortgaged: false };
-        }
-        d.subasta = null;
-        return true;
+        return false; // la cuenta regresiva cierra la subasta
     }
     if (!turno.bot || turno.bancarrota) return false;
     const b = turno, nivel = b.nivel;
+    // Espera la respuesta a su oferta; si nadie contesta en 30 s, la retira
+    if (d.trade?.from === b.nombre) {
+        if (quieto < 30000) return false;
+        d.trade = null;
+        return true;
+    }
 
     if (!d.yaTiro) {
         const d1 = 1 + Math.floor(Math.random() * 6), d2 = 1 + Math.floor(Math.random() * 6);
@@ -1952,14 +2002,17 @@ function botActuar(d, quieto) {
         hipotecada.p.mortgaged = false;
         return true;
     }
-    const obra = mias.filter(m => m.sq.type === 'prop' && !m.p.mortgaged && (m.p.houses || 0) < 5 && b.dinero - m.sq.house >= reserva &&
-            (nivel !== 'facil' || delGrupo(m.sq).every(s => d.props[s.i]?.owner === b.nombre)))
+    const obra = mias.filter(m => puedeConstruir(d, b, m.sq.i) && b.dinero - m.sq.house >= reserva)
         .sort((x, y) => y.sq.price - x.sq.price)[0];
     if (obra && (nivel !== 'normal' || Math.random() < 0.6)) {
         b.dinero -= obra.sq.house;
         obra.p.houses = (obra.p.houses || 0) + 1;
         return true;
     }
+
+    // Como máximo una oferta cada 3 turnos propios, sin pisar otra pendiente
+    if (b.espera > 0) b.espera--;
+    else if (!d.trade && botOferta(d, b)) { b.espera = 3; return true; }
 
     do d.turno = (d.turno + 1) % d.jugadores.length;
     while (d.jugadores[d.turno].bancarrota);
