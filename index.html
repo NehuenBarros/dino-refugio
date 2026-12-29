@@ -29,25 +29,38 @@ button{background:#ffc23d;color:#2b1c00;box-shadow:0 4px 0 #8a5a00;cursor:pointe
 .dino span{display:inline-block;scale:-1 1}
 @keyframes paseo{to{translate:calc(100vw + 160px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.oculto,[hidden]{display:none!important}
+.caja{max-width:360px;margin:14px auto 30px;padding:18px;border-radius:24px;background:#0007;border:2px solid #ffd36b66}
+.caja input{display:block;width:100%;margin:8px 0}
+.tab{background:#ffffff22;color:#fff3d6;box-shadow:none}.tab.activa{background:#ffc23d;color:#2b1c00}
+button:disabled{opacity:.6;cursor:default}
 </style>
 </head>
 <body>
 <h1>Dino Refugio</h1>
 <p>Arma una sala y juega con tus amigos</p>
 
-<form class="sesion" onsubmit="guardarUsuario();return false">
-    <span id="lbl-user"></span>
-    <input id="inp-user" maxlength="15" placeholder="Tu nombre de jugador" aria-label="Tu nombre de jugador">
-    <button id="btn-save">Entrar</button>
-    <button type="button" id="btn-logout" onclick="salir()">Cambiar nombre</button>
-    <span id="aviso" role="alert"></span>
+<form id="acceso" class="caja" hidden onsubmit="entrar();return false">
+    <button type="button" id="tab-login" class="tab activa" onclick="modo(false)">Iniciar sesión</button>
+    <button type="button" id="tab-reg" class="tab" onclick="modo(true)">Crear cuenta</button>
+    <input id="inp-user" maxlength="15" placeholder="Usuario" autocomplete="username" aria-label="Usuario">
+    <input id="inp-pass" type="password" placeholder="Contraseña" autocomplete="current-password" aria-label="Contraseña">
+    <input id="inp-conf" type="password" placeholder="Repite la contraseña" autocomplete="new-password" aria-label="Repite la contraseña" hidden>
+    <button id="btn-entrar">Entrar</button>
 </form>
+<div id="perfil" class="sesion" hidden>
+    <span id="lbl-user"></span>
+    <strong><span id="icono-moneda"></span> <span id="saldo">0</span></strong>
+    <button disabled>🛒 Tienda (próximamente)</button>
+    <button onclick="salir()">Cerrar sesión</button>
+</div>
+<p id="aviso" role="alert" style="color:#ffb4a8"></p>
 
 <nav class="juegos">
     <a class="juego" style="--c:#57d68d" href="monopoly/index.html" onclick="return exigirUsuario()">
         <div class="escena tablero"><div class="mini"><span>🎲</span></div></div>
         <h2>Monopoly 2D</h2>
-        <p>Compra terrenos, cobra alquileres y deja sin un peso al resto.</p>
+        <p><strong>Victoria: 15 monedas.</strong> Compra terrenos, cobra alquileres y deja sin un peso al resto.</p>
         <span class="cta">Jugar Monopoly</span>
     </a>
     <a class="juego" style="--c:#ff7a62" href="uno/index.html" onclick="return exigirUsuario()">
@@ -56,39 +69,94 @@ button{background:#ffc23d;color:#2b1c00;box-shadow:0 4px 0 #8a5a00;cursor:pointe
             <i style="--k:#2fa35a;--g:8deg">⇄</i><i style="--k:#f4ae1f;--g:24deg">⊘</i>
         </div>
         <h2>Dino UNO</h2>
-        <p>De 2 a 8 jugadores. No olvides gritar ¡UNO!</p>
+        <p><strong>Victoria: 5 monedas.</strong> De 2 a 8 jugadores. No olvides gritar ¡UNO!</p>
         <span class="cta">Jugar Dino UNO</span>
     </a>
 </nav>
 <div class="dino" aria-hidden="true"><span>🦖</span></div>
 
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="firebase-config.js"></script>
+<script src="monedas.js"></script>
 <script>
 const KEY = 'usuario_actual_sesion';
 const $ = id => document.getElementById(id);
-function render() {
-    const u = localStorage.getItem(KEY);
-    $('lbl-user').textContent = u ? `Hola, ${u}` : '¿Cómo te llamas?';
-    $('inp-user').hidden = $('btn-save').hidden = !!u;
-    $('btn-logout').hidden = !u;
-    $('aviso').textContent = '';
+const aviso = t => $('aviso').textContent = t;
+const cuenta = u => db.collection('jugadores').doc(u);
+let registrando = false, dejarDeEscuchar = null;
+$('icono-moneda').innerHTML = MONEDA(34);
+
+function modo(reg) {
+    registrando = reg;
+    $('tab-login').classList.toggle('activa', !reg);
+    $('tab-reg').classList.toggle('activa', reg);
+    $('inp-conf').hidden = !reg;
+    $('btn-entrar').textContent = reg ? 'Crear cuenta' : 'Entrar';
+    aviso('');
 }
-function guardarUsuario() {
-    const val = $('inp-user').value.trim();
-    if (!val) return;
-    localStorage.setItem(KEY, val);
-    render();
+// Formato del Dino Refugio original, para reconocer las cuentas antiguas
+function hashAntiguo(t) {
+    let h = 0;
+    for (let i = 0; i < t.length; i++) h = (h << 5) - h + t.charCodeAt(i) | 0;
+    return 'dino_secure_' + h;
+}
+async function hashNuevo(usuario, pass) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`dino:${usuario}:${pass}`));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function entrar() {
+    const u = $('inp-user').value.trim(), p = $('inp-pass').value;
+    if (!u || !p) return aviso('Escribe tu usuario y contraseña.');
+    if (registrando && !/^[\wáéíóúñÁÉÍÓÚÑ]{3,15}$/.test(u)) return aviso('El usuario debe tener de 3 a 15 letras o números, sin espacios.');
+    if (registrando && p.length < 6) return aviso('La contraseña debe tener al menos 6 caracteres.');
+    if (registrando && p !== $('inp-conf').value) return aviso('Las contraseñas no coinciden.');
+    $('btn-entrar').disabled = true;
+    try {
+        const hash = await hashNuevo(u, p);
+        if (registrando) {
+            await db.runTransaction(async tx => {
+                if ((await tx.get(cuenta(u))).exists) throw new Error('Ese usuario ya existe.');
+                tx.set(cuenta(u), { usuario: u, hash, monedas: 0 });
+            });
+        } else {
+            const doc = await cuenta(u).get(), d = doc.exists ? doc.data() : null;
+            if (!d || (d.hash ? d.hash !== hash : d.password !== hashAntiguo(p))) throw new Error('Usuario o contraseña incorrectos.');
+            if (!d.hash) await cuenta(u).update({ hash, password: firebase.firestore.FieldValue.delete() });
+        }
+        localStorage.setItem(KEY, u);
+        $('inp-pass').value = $('inp-conf').value = '';
+        aviso('');
+        mostrar();
+    } catch (e) { aviso(e.message); }
+    $('btn-entrar').disabled = false;
+}
+function mostrar() {
+    const u = localStorage.getItem(KEY);
+    if (dejarDeEscuchar) dejarDeEscuchar();
+    dejarDeEscuchar = null;
+    $('perfil').hidden = !u;
+    $('acceso').hidden = !!u;
+    if (!u) return;
+    $('lbl-user').textContent = `Hola, ${u}`;
+    dejarDeEscuchar = cuenta(u).onSnapshot(doc => {
+        // Un nombre guardado sin cuenta (versión anterior) ya no basta
+        if (!doc.exists) { if (!doc.metadata?.fromCache) salir(); return; }
+        $('saldo').textContent = doc.data().monedas || 0;
+    }, e => aviso(e.message));
 }
 function salir() {
     localStorage.removeItem(KEY);
-    render();
+    mostrar();
 }
 function exigirUsuario() {
     if (localStorage.getItem(KEY)) return true;
-    $('aviso').textContent = 'Escribe tu nombre y presiona Entrar para jugar.';
+    aviso('Inicia sesión o crea una cuenta para jugar.');
     $('inp-user').focus();
     return false;
 }
-render();
+if (db) mostrar();
+else aviso('No se pudo conectar con la base de datos.');
 </script>
 </body>
 </html>
