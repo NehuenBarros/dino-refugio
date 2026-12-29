@@ -179,7 +179,7 @@ async function unirse() {
 function empezar() {
   mover(d => {
     if (d.jugadores.length < 2) throw new Error('Se necesitan al menos 2 jugadores');
-    Object.assign(d, {estado:'jugando', mazo:mazoNuevo(), manos:{}, uno:{}, turno:0, sentido:1, robada:false, ganador:null, aviso:'¡Que empiece la estampida!'});
+    Object.assign(d, {estado:'jugando', premiado:false, mazo:mazoNuevo(), manos:{}, uno:{}, turno:0, sentido:1, robada:false, ganador:null, aviso:'¡Que empiece la estampida!'});
     d.jugadores.forEach((_, i) => { d.manos[i] = []; dar(d, i, 7); });
     const k = d.mazo.findIndex(c => c[1] >= '0' && c[1] <= '9');
     d.descarte = d.mazo.splice(k, 1);
@@ -400,5 +400,6 @@ function escuchar() {
   }, fallo);
 }
 </script>
+<script src="../monedas.js"></script>
 </body>
 </html>
