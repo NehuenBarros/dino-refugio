@@ -2055,6 +2055,8 @@ document.body.append(ventanaTrato);
 const cajaTrato = ventanaTrato.firstChild;
 let tratoVisto = '', respuestaVista = 0;
 
+// Identifica una oferta sin depender del orden en que Firestore entregue los campos
+const huella = t => JSON.stringify([t.from, t.to, t.offerCash, t.reqCash, t.offerProps, t.reqProps]);
 const bloqueado = (d, de, para) => (d.bloqueos || []).includes(`${de}>${para}`);
 
 // Tarjeta con el color y cuántas de ese color tiene cada uno
@@ -2073,7 +2075,7 @@ async function contestar(accion, nueva) {
     await db.runTransaction(async tx => {
         const d = (await tx.get(ref)).data(), t = d.trade;
         aviso = '';
-        if (!t || t.to !== USUARIO || JSON.stringify(t) !== tratoVisto) return;
+        if (!t || t.to !== USUARIO || huella(t) !== tratoVisto) { aviso = 'Esa oferta ya no está disponible.'; return; }
         const a = d.jugadores.find(j => j.nombre === t.from), b = d.jugadores.find(j => j.nombre === t.to);
         d.trade = null;
         if (accion === 'aceptar') {
@@ -2127,7 +2129,7 @@ function mostrarTrato(d) {
     const paraMi = !!t && t.to === USUARIO && d.estado === 'jugando';
     ventanaTrato.classList.toggle('oculto', !paraMi);
     if (!paraMi) { tratoVisto = ''; return; }
-    const firma = JSON.stringify(t);
+    const firma = huella(t);
     if (firma === tratoVisto) return; // no borrar la contraoferta que se está escribiendo
     tratoVisto = firma;
     const lado = (titulo, plata, props) => `<h4 style="margin:10px 0 2px">${titulo}</h4>
